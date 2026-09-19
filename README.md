@@ -1,2 +1,2 @@
 # Climbtrics
-Wearables for climbers
+Team Climbtrics
