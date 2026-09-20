@@ -1,132 +1,123 @@
-#!/usr/bin/env python3
-"""Receive Climbtrics accelerometer data over BLE and write a live text log."""
-import argparse
-import asyncio
-from datetime import datetime
-import math
-from pathlib import Path
-import sys
-import time
+#include <Wire.h>
+#include <Adafruit_Sensor.h>
+#include <Adafruit_LSM6DS3TRC.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <BLE2902.h>
+#include <atomic>
 
-from bleak import BleakClient, BleakScanner
+#define SERVICE_UUID "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+#define RX_UUID "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
+#define TX_UUID "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
-SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
-RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
-TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
-HEADER = "time_s,ax_m_s2,ay_m_s2,az_m_s2,delta_ax_m_s2,delta_ay_m_s2,delta_az_m_s2"
+Adafruit_LSM6DS3TRC imu;
+BLECharacteristic *tx;
+std::atomic<bool> connected(false), restartAdvertising(false), calibrateRequested(false);
+bool streaming = false;
+float baseline[3] = {};
+uint32_t started, lastSample;
 
-class LineBuffer:
-    def __init__(self):
-        self.pending = bytearray()
+class ServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer *) override { connected.store(true); }
+  void onDisconnect(BLEServer *) override {
+    connected.store(false);
+    calibrateRequested.store(false);
+    restartAdvertising.store(true);
+  }
+};
+class ReceiveCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *characteristic) override {
+    auto value = characteristic->getValue();
+    if (value.length() && value[0] == 'r') calibrateRequested.store(true);
+  }
+};
 
-    def feed(self, data):
-        self.pending.extend(data)
-        if len(self.pending) > 8192:
-            self.pending.clear()
-            raise ValueError("BLE text buffer overflow; restart recording.")
-        lines = []
-        while b"\n" in self.pending:
-            raw, _, rest = self.pending.partition(b"\n")
-            self.pending = bytearray(rest)
-            lines.append(raw.decode("utf-8", errors="replace").strip())
-        return lines
+// Chunk lines to fit even the minimum BLE notification payload.
+void sendText(const char *text) {
+  size_t length = strlen(text);
+  for (size_t offset = 0; offset < length && connected.load(); offset += 20) {
+    size_t count = (length - offset < 20) ? length - offset : 20;
+    tx->setValue((uint8_t *)(text + offset), count);
+    tx->notify();
+    delay(3);
+  }
+}
+void fail(const char *message) {
+  Serial.println(message); // USB is only for diagnostics/uploading.
+  if (connected.load()) {
+    sendText("# ERROR: "); sendText(message); sendText("\n");
+  }
+  while (true) delay(1000);
+}
+void calibrate() {
+  streaming = false;
+  sendText("# Keep still: measuring startup baseline for 3 seconds.\n");
+  for (int j = 0; j < 3; j++) baseline[j] = 0;
+  for (int i = 0; i < 300; i++) {
+    if (!connected.load()) return;
+    sensors_event_t a, g, t;
+    if (!imu.getEvent(&a, &g, &t)) fail("Sensor read failed.");
+    baseline[0] += a.acceleration.x;
+    baseline[1] += a.acceleration.y;
+    baseline[2] += a.acceleration.z;
+    delay(10);
+  }
+  for (int j = 0; j < 3; j++) baseline[j] /= 300;
+  char line[180];
+  snprintf(line, sizeof(line), "# Baseline m/s2: %.5f,%.5f,%.5f\n",
+           baseline[0], baseline[1], baseline[2]);
+  sendText(line);
+  sendText("time_s,ax_m_s2,ay_m_s2,az_m_s2,delta_ax_m_s2,delta_ay_m_s2,delta_az_m_s2\n");
+  started = lastSample = millis();
+  streaming = connected.load();
+}
+void setup() {
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+  Wire.setClock(100000);
+  bool ok = imu.begin_I2C(0x6A, &Wire);
+  if (!ok) ok = imu.begin_I2C(0x6B, &Wire);
+  if (!ok) fail("LSM6DS3TR-C not detected. Check wiring and press EN.");
+  imu.setAccelRange(LSM6DS_ACCEL_RANGE_4_G);
+  imu.setAccelDataRate(LSM6DS_RATE_104_HZ);
+  imu.setGyroDataRate(LSM6DS_RATE_SHUTDOWN);
 
-def valid_row(line):
-    fields = line.split(",")
-    try:
-        return len(fields) == 7 and all(math.isfinite(float(v)) for v in fields)
-    except ValueError:
-        return False
-
-async def record(args):
-    print(f"Scanning for {args.name}... Turn on Bluetooth and power the ESP32.")
-    results = await BleakScanner.discover(timeout=10, return_adv=True, service_uuids=[SERVICE])
-    matches = [device for device, adv in results.values()
-               if (adv.local_name or device.name) == args.name
-               and (not args.address or device.address == args.address)]
-    if not matches:
-        raise RuntimeError("ESP32 not found. Check power, Bluetooth permission, and uploaded sketch. Close other BLE clients.")
-    if len(matches) > 1:
-        choices = "\n".join(f"  {d.name}: {d.address}" for d in matches)
-        raise RuntimeError("Multiple matching boards. Run with --address and one of these IDs:\n" + choices)
-    device = matches[0]
-    output = args.output or Path("logs") / ("accelerometer_ble_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f") + ".txt")
-    output = output.expanduser().resolve()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    queue = asyncio.Queue(maxsize=2000)
-    disconnected = asyncio.Event()
-    framing_error = []
-    buffer = LineBuffer()
-    count = 0
-
-    def notification(_, data):
-        try:
-            for line in buffer.feed(data):
-                queue.put_nowait(line)
-        except (ValueError, asyncio.QueueFull) as exc:
-            framing_error.append(str(exc) or "Logging queue overflow.")
-
-    try:
-        with output.open("x", encoding="utf-8", buffering=1) as log:
-            log.write(f"# Started: {datetime.now().astimezone().isoformat()}\n# Device: {device.name} {device.address}\n")
-            print(f"Saving to: {output}")
-            async with BleakClient(device, disconnected_callback=lambda _: disconnected.set()) as client:
-                await client.start_notify(TX, notification)
-                print("Connected. Keep still for calibration. Control+C stops recording.")
-                await client.write_gatt_char(RX, b"r", response=True)
-                ready = False
-                deadline = time.monotonic() + 15
-                last_data = time.monotonic()
-                while True:
-                    if framing_error:
-                        raise RuntimeError(framing_error[0])
-                    if disconnected.is_set() and queue.empty():
-                        raise RuntimeError("Bluetooth disconnected. Saved rows remain; rerun to reconnect and recalibrate.")
-                    try:
-                        line = await asyncio.wait_for(queue.get(), timeout=1)
-                    except asyncio.TimeoutError:
-                        line = ""
-                    if line.startswith("#"):
-                        log.write(line + "\n")
-                        print(line)
-                        if line.startswith("# ERROR"):
-                            raise RuntimeError("Sensor error; see the text log.")
-                    elif line == HEADER:
-                        log.write(HEADER + "\n")
-                        print(HEADER, flush=True)
-                        ready = True
-                        last_data = time.monotonic()
-                    elif line and ready:
-                        if valid_row(line):
-                            log.write(line + "\n")
-                            print(line, flush=True)
-                            count += 1
-                            last_data = time.monotonic()
-                        else:
-                            log.write("# Discarded malformed BLE line: " + line + "\n")
-                    now = time.monotonic()
-                    if not ready and now > deadline:
-                        raise RuntimeError("Calibration header not received. Restart ESP32 and logger.")
-                    if ready and now - last_data > 10:
-                        raise RuntimeError("No samples for 10 seconds. Check the ESP32.")
-    finally:
-        if output.exists():
-            print(f"\nLog: {output}\nRecorded {count} samples in this session.")
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--name", default="Climbtrics-Accel")
-    parser.add_argument("--address", help="Optional device UUID from this Mac to select one of several boards")
-    parser.add_argument("--output", type=Path, help="New .txt path; existing files are never overwritten")
-    args = parser.parse_args()
-    try:
-        asyncio.run(record(args))
-    except KeyboardInterrupt:
-        print("Recording stopped.")
-    except Exception as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 1
-    return 0
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+  BLEDevice::init("Climbtrics-Accel");
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new ServerCallbacks());
+  BLEService *service = server->createService(SERVICE_UUID);
+  tx = service->createCharacteristic(TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  tx->addDescriptor(new BLE2902());
+  BLECharacteristic *rx = service->createCharacteristic(RX_UUID, BLECharacteristic::PROPERTY_WRITE);
+  rx->setCallbacks(new ReceiveCallbacks());
+  service->start();
+  BLEAdvertising *advertising = BLEDevice::getAdvertising();
+  advertising->addServiceUUID(SERVICE_UUID);
+  advertising->setScanResponse(true);
+  advertising->start();
+  Serial.println("Climbtrics-Accel ready. Start the Mac BLE logger.");
+}
+void loop() {
+  if (restartAdvertising.exchange(false)) {
+    streaming = false;
+    delay(500);
+    BLEDevice::startAdvertising();
+  }
+  if (!connected.load()) { streaming = false; delay(10); return; }
+  // The Mac subscribes first, then requests calibration with 'r'.
+  if (calibrateRequested.exchange(false)) calibrate();
+  if (!streaming) { delay(10); return; }
+  uint32_t now = millis();
+  if ((uint32_t)(now - lastSample) < 50) { delay(1); return; }
+  lastSample = now;
+  sensors_event_t a, g, t;
+  if (!imu.getEvent(&a, &g, &t)) fail("Sensor read failed.");
+  char line[180];
+  snprintf(line, sizeof(line), "%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+    (uint32_t)(now - started) / 1000.0f,
+    a.acceleration.x, a.acceleration.y, a.acceleration.z,
+    a.acceleration.x - baseline[0], a.acceleration.y - baseline[1],
+    a.acceleration.z - baseline[2]);
+  sendText(line);
+}
