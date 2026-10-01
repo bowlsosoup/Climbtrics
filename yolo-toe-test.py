@@ -5,6 +5,9 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
+# from picamera2 import Picamera2
+
+
 # ============================================================
 # MEDIAPIPE POSE SETUP
 # ============================================================
@@ -35,6 +38,7 @@ options = PoseLandmarkerOptions(
 
 pose = PoseLandmarker.create_from_options(options)
 
+
 # ============================================================
 # USB WEBCAM
 # ============================================================
@@ -47,6 +51,27 @@ cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 if not cap.isOpened():
     print("Error: Could not open webcam")
     exit()
+
+
+# ============================================================
+# PI CAMERA VERSION
+#
+# Uncomment this section and comment out the USB webcam
+# section above if you want to use Picamera2.
+# ============================================================
+
+# picam2 = Picamera2()
+#
+# config = picam2.create_preview_configuration(
+#     main={
+#         "size": (640, 480),
+#         "format": "RGB888"
+#     }
+# )
+#
+# picam2.configure(config)
+# picam2.start()
+
 
 # ============================================================
 # RED DETECTION SETTINGS
@@ -130,6 +155,7 @@ POSE_CONNECTIONS = [
 
 start_time = time.monotonic()
 
+
 # ============================================================
 # MAIN LOOP
 # ============================================================
@@ -146,9 +172,18 @@ while True:
         print("Error: Could not read frame")
         break
 
+
+    # --------------------------------------------------------
+    # PI CAMERA
+    # --------------------------------------------------------
+
+    # frame = picam2.capture_array()
+
+
     annotated_frame = frame.copy()
 
     height, width, _ = frame.shape
+
 
     # ========================================================
     # MEDIAPIPE POSE
@@ -176,6 +211,7 @@ while True:
         timestamp_ms
     )
 
+
     # ========================================================
     # DRAW POSE
     # ========================================================
@@ -195,6 +231,7 @@ while True:
 
             points.append((x, y))
 
+
         # ----------------------------------------------------
         # DRAW SKELETON LINES
         # ----------------------------------------------------
@@ -212,6 +249,7 @@ while True:
                 2
             )
 
+
         # ----------------------------------------------------
         # DRAW ALL 33 LANDMARKS
         # ----------------------------------------------------
@@ -225,6 +263,7 @@ while True:
                 (0, 255, 255),
                 -1
             )
+
 
         # ====================================================
         # TOE POINTS
@@ -437,6 +476,7 @@ while True:
         2
     )
 
+
     # ========================================================
     # DISPLAY
     # ========================================================
@@ -449,6 +489,7 @@ while True:
     # Useful while tuning HSV values:
     # cv2.imshow("Red Mask", red_mask)
 
+
     # Press q to quit
     if cv2.waitKey(1) & 0xFF == ord("q"):
         break
@@ -459,6 +500,9 @@ while True:
 # ============================================================
 
 cap.release()
+
+# Pi Camera:
+# picam2.stop()
 
 pose.close()
 
