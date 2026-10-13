@@ -1,0 +1,18 @@
+Change Component Footprint: Designator=C3 Old Footprint=CAPC1608X90N New Footprint=CAPC1005X55N
+Change Component Footprint: Designator=R1 Old Footprint=RES_ERJ2RKF2201X New Footprint=RESC1005X40N
+Change Component Comment : Designator=C3 Old Comment=C0603C105K4RACTU New Comment=GCM155R71H104KE02D
+Change Component Comment : Designator=R1 Old Comment=ERJ2RKF2201X New Comment=RC0402FR-07330RL
+Change component parameters: Designator = "C3" ("C3"); Footprint = "CAPC1608X90N"; UniqueID = "\RUJWRFBU" ("\RUJWRFBU")
+Change component parameters (AddParameter): Name = "Check_prices"; Value = "https://www.snapeda.com/parts/GCM155R71H104KE02D/Murata/view-part/?ref=eda"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "MF"; Value = "Murata"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "MP"; Value = "GCM155R71H104KE02D"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Package"; Value = "1005-2 MURATA"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "SnapEDA_Link"; Value = "https://www.snapeda.com/parts/GCM155R71H104KE02D/Murata/view-part/?ref=snap"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Change component parameters: Designator = "R1" ("R1"); Footprint = "RES_ERJ2RKF2201X"; UniqueID = "\PLKDBNUL" ("\PLKDBNUL")
+Change component parameters (AddParameter): Name = "Check_prices"; Value = "https://www.snapeda.com/parts/RC0402FR-07330RL/Yageo/view-part/?ref=eda"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "MF"; Value = "Yageo"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "MP"; Value = "RC0402FR-07330RL"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Package"; Value = "1005 Panasonic Electronic Components"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "SnapEDA_Link"; Value = "https://www.snapeda.com/parts/RC0402FR-07330RL/Yageo/view-part/?ref=snap"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
