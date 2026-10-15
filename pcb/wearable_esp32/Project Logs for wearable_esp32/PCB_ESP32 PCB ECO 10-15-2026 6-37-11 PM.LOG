@@ -1,0 +1,5 @@
+Removed Member From Class: ClassName=ESP32 Member=*
+Change Component Comment : Designator=J1 Old Comment= New Comment=PPTC041LFBN-RC
+Change Component Designator: OldDesignator=U? NewDesignator=U6
+Added Component: Designator=J2(PCBComponent_1)
+Added Member To Class: ClassName=ESP32 Member=Component J2 PogoFemale-3Pin

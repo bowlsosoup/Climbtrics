@@ -1,0 +1,15 @@
+Added Component: Designator=U1(MODULE_113991054)
+Add component (AddParameter): Name = "Check_prices"; Value = "https://www.snapeda.com/parts/113991054/Seeed+Studio/view-part/?ref=eda"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = "Seeed Technology Co., Ltd"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "113991054"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "SnapEDA_Link"; Value = "https://www.snapeda.com/parts/113991054/Seeed+Studio/view-part/?ref=snap"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Added Component: Designator=U?(FP-LGA-14L-DM00249496-MFG)
+Added Pin To Net: NetName=NetJ1_3 Pin=U1-9
+Added Pin To Net: NetName=NetJ1_2 Pin=U1-10
+Added Pin To Net: NetName=NetJ1_1 Pin=U1-11
+Added Pin To Net: NetName=NetC2_2 Pin=U1-12
+Added Pin To Net: NetName=GND Pin=U1-13
+Added Member To Class: ClassName=ESP32 Member=Component U1 113991054
+Added Member To Class: ClassName=ESP32 Member=Component U? LSM6DSO32TR

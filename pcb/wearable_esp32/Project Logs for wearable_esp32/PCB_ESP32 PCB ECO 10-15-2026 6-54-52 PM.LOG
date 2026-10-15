@@ -1,0 +1,11 @@
+Change Physical Footprint: Designator=C1 Old Footprint=CAPC1608X90N New Footprint=CAPC1608X90N
+Change Physical Footprint: Designator=C2 Old Footprint=CAPC1608X90N New Footprint=CAPC1608X90N
+Change Physical Footprint: Designator=J1 Old Footprint=SULLINS_PPTC041LFBN-RC New Footprint=SULLINS_PPTC041LFBN-RC
+Change Physical Footprint: Designator=J2 Old Footprint=PCBComponent_1 New Footprint=PCBComponent_1
+Change Physical Footprint: Designator=R2 Old Footprint=RES_ERJ2RKF2201X New Footprint=RES_ERJ2RKF2201X
+Change Physical Footprint: Designator=U2 Old Footprint=DBV0005A_L New Footprint=DBV0005A_L
+Change Physical Footprint: Designator=U3 Old Footprint=TRANS_CSD16406Q3 New Footprint=TRANS_CSD16406Q3
+Change Physical Footprint: Designator=U4 Old Footprint=SON50P150X150X80-6N New Footprint=SON50P150X150X80-6N
+Change Physical Footprint: Designator=U5 Old Footprint=TRANS_CSD16406Q3 New Footprint=TRANS_CSD16406Q3
+Change Physical Footprint: Designator=U6 Old Footprint=FP-LGA-14L-DM00249496-MFG New Footprint=FP-LGA-14L-DM00249496-MFG
+Change Physical Footprint: Designator=U? Old Footprint=MODULE_113991054 New Footprint=MODULE_113991054
