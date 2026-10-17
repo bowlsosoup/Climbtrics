@@ -1,0 +1,4 @@
+Added Component: Designator=J2(PCBComponent_1)
+Added Pin To Net: NetName=V+ Pin=J2-0
+Added Pin To Net: NetName=GND Pin=J2-2
+Added Member To Class: ClassName=ESP32 Member=Component J2 PogoFemale-3Pin

@@ -84,6 +84,23 @@ GenerateClassCluster=0
 DocumentUniqueId=KOPNTNJH
 
 [Document3]
+DocumentPath=Power.SchDoc
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=VJZXQBKF
+
+[Document4]
 DocumentPath=ESP32.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -100,7 +117,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=WQEDPPIZ
 
-[Document4]
+[Document5]
 DocumentPath=PCB_ESP32.PcbDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -117,7 +134,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CHBKUHSU
 
-[Document5]
+[Document6]
 DocumentPath=PogoFemale-3Pin.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -134,7 +151,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RFIHUEUM
 
-[Document6]
+[Document7]
 DocumentPath=PogoFemale-3Pin.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -151,7 +168,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LBGEKIQD
 
-[Document7]
+[Document8]
 DocumentPath=..\components\WearableESP32\esp32-c3-xiao\113991054\113991054.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -168,7 +185,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document8]
+[Document9]
 DocumentPath=..\components\WearableESP32\esp32-c3-xiao\113991054\MODULE_113991054.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1

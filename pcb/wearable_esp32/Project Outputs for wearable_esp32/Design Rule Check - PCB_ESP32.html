@@ -1,0 +1,673 @@
+<html>
+<head>
+<META http-equiv="Content-Type" content="text/html">
+<style type="text/css">
+		h1, h2, h3, h4, h5, h6 {
+			font-family : segoe ui;
+			color : black;
+			background-color : #EDE7D9;
+			padding: 0.3em;
+		}
+
+		h1 {
+			font-size: 1.2em;
+		}		
+
+		h2 {
+			font-size: 1.2em;
+		}
+
+		body {
+			font-family : segoe ui;
+		}
+
+		td, th {
+			padding: 0.5em;
+			text-align : left;
+			width: 10em;
+		}
+		th {
+			background-color : #EEEEEE;
+
+		}
+		th.column1, td.column1 {
+			text-align: left;
+			width : auto;
+		}
+		table {
+			width : 100%;
+			font-size: 0.9em;
+		}
+
+		.DRC_summary_header {
+			padding-bottom : 0.1em;
+			border : 0px solid black;
+			width: 100%;
+			align: left;
+		}
+
+		.DRC_summary_header_col1,
+		.DRC_summary_header_col2, 
+		.DRC_summary_header_col3 {
+			color : black;
+			font-size:100%;
+			padding : 0em;
+			padding-top : 0.2em;
+			padding-bottom 0.2em;
+			border : 0px solid black;
+			vertical-align: top;
+			text-align: left;
+		}
+
+		.DRC_summary_header_col1 {
+			font-weight: bold;
+			width: 9em;
+		}
+
+		.DRC_summary_header_col2 {
+			width: 0.1em;
+		
+		}
+
+		.DRC_summary_header_col3 {
+			width : auto;
+		}
+
+		.header_holder {
+		    Width = 100%;
+		    border = 0px solid green;
+		    padding = 0;
+		}
+
+
+		.front_matter, .front_matter_column1, .front_matter_column2, .front_matter_column3
+		{
+			left : 0;
+			top : 0;
+			padding: 0em;
+			padding-top : 0.1em;
+			border : 0px solid black;
+			width : 100%;
+			vertical-align: top;
+			text-align: left;
+		}
+
+		.front_matter_column1 {
+			width : 8em;
+			font-weight: bold;
+		}
+
+		.front_matter_column2 {
+			width: 0.1em;
+		}
+
+		.front_matter_column3 {
+			width : auto;
+		}
+
+		.total_column1, .total_column {
+			font-weight : bold;
+		}
+		.total_column1 {
+			text-align : left;
+		}
+		.warning, .error {
+			color : red;
+			font-weight : bold;
+		}
+		tr.onmouseout_odd {
+			background-color : #white;
+		}
+		tr.onmouseout_even { 
+			background-color : #FAFAFA;
+		}
+		tr.onmouseover_odd, tr.onmouseover_even { 
+			background-color : #EEEEEE;
+		} 
+		a:link, a:visited, .q a:link,.q a:active,.q {
+			color: #21489e; 
+		}
+		a:link.callback, a:visited.callback { 
+			color: #21489e;
+		}
+		a:link.customize, a:visited.customize {
+			color: #C0C0C0;
+			position: absolute; 
+			right: 10px;
+		}	
+		p.contents_level1 {
+			font-weight : bold;
+			font-size : 110%;
+			margin : 0.5em;
+		}
+		p.contents_level2 {
+			position : relative;
+			left : 20px;
+			margin : 0.5em;
+		}
+	</style><script type="text/javascript">
+		function coordToMils(coord) {
+			var number = coord / 10000;
+			
+			if (number != number.toFixed(3))
+				number = number.toFixed(3);
+
+			return number + 'mil'
+		}
+
+		function coordToMM(coord) {
+			var number = 0.0254 * coord / 10000;
+			
+			if (number != number.toFixed(4))
+				number = number.toFixed(4);
+			
+			return number + 'mm'
+		}
+	
+		function convertCoord(coordNode, units) {
+			for (var i = 0; i < coordNode.childNodes.length; i++) {
+				coordNode.removeChild(coordNode.childNodes[i]);
+			}
+
+			var coord = coordNode.getAttribute('value');
+			if (coord != null) {
+				if (units == 'mm') {
+					textNode = document.createTextNode(coordToMM(coord));
+					coordNode.appendChild(textNode);
+				} else if (units == 'mil') {
+					textNode = document.createTextNode(coordToMils(coord));		
+					coordNode.appendChild(textNode);	
+				}
+			}
+		}
+	
+		function convertUnits(unitNode, units) {
+			for (var i = 0; i < unitNode.childNodes.length; i++) {
+				unitNode.removeChild(unitNode.childNodes[i]);		
+			}
+		
+			textNode = document.createTextNode(units); 
+			unitNode.appendChild(textNode);
+		}
+	
+		function changeUnits(radio_input, units) {
+			if (radio_input.checked) {
+			
+				var elements = document.getElementsByName('coordinate');
+				if (elements) {
+					for (var i = 0; i < elements.length; i++) {
+						convertCoord(elements[i], units);
+					}
+				}
+	
+				var elements = document.getElementsByName('units');
+				if (elements) {
+					for (var i = 0; i < elements.length; i++) {
+						convertUnits(elements[i], units);
+					}
+				}
+			}
+		}
+	</script><title>Design Rule Verification Report</title>
+</head>
+<body onload=""><img ALT="Altium" src="
+			file://D:\Altium Designer\Templates\AD_logo.png
+		"><h1>Design Rule Verification Report</h1>
+<table class="header_holder">
+<td class="column1">
+<table class="front_matter">
+<tr class="front_matter">
+<td class="front_matter_column1">Date:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3">10/16/2026</td>
+</tr>
+<tr class="front_matter">
+<td class="front_matter_column1">Time:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3">2:36:51 PM</td>
+</tr>
+<tr class="front_matter">
+<td class="front_matter_column1">Elapsed Time:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3">00:00:00</td>
+</tr>
+<tr class="front_matter">
+<td class="front_matter_column1">Filename:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3"><a href="file:///C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc" class="file"><acronym title="C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc">C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc</acronym></a></td>
+</tr>
+</table>
+</td>
+<td class="column2">
+<table class="DRC_summary_header">
+<tr>
+<td class="DRC_summary_header_col1">Warnings:</td>
+<td class="DRC_summary_header_col2"></td>
+<td class="DRC_summary_header_col3">0</td></tr>
+<tr>
+<td class="DRC_summary_header_col1">Rule Violations:</td>
+<td class="DRC_summary_header_col2"></td>
+<td class="DRC_summary_header_col3" style="color : red">107</td></tr>
+</table>
+</td>
+</table><a name="IDFN2Q5MO4ZJZFJ0YRCRPQJHHGAHX533BDGYP3N3HW4LHYZBVFMBFB"><h2>Summary</h2></a><table>
+<tr>
+<th class="column1">Warnings</th>
+<th class="column2">Count</th>
+</tr>
+<tr>
+<td style="font-weight : bold; text-align : right" class="column1">Total</td>
+<td style="font-weight : bold" class="column2">0</td>
+</tr>
+</table><br><table>
+<tr>
+<th class="column1">Rule Violations</th>
+<th class="column2">Count</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#ID0MFV32DFWSDLH3W0ASCSMWFYGCD4DDQYCNS3SSD2JVPC1I3TS1ON">Clearance Constraint (Gap=10mil) (All),(All)</a></td>
+<td class="column2">50</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDKNGMVKG1PXQQHE5EIVBWR44LFIY2FKXUMR1TDVHTBZS4VRRKVJ2F">Short-Circuit Constraint (Allowed=No) (All),(All)</a></td>
+<td class="column2">12</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDD1JJJDUZVAGCJND2VUNPMPONJH3NKEUBZHOKRKGBJLE0BJLF41AB">Un-Routed Net Constraint ( (All) )</a></td>
+<td class="column2">2</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDIWXCBIOAVXEGNKMXYA0VJK3GFCBVOIBCCBEXWXPDLU3NBIJHCAUM">Modified Polygon (Allow modified: No), (Allow shelved: No)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDU5HLAHFET515KUF52P4BXAHFHDCZA1FUAJ15EZM1K0P3AFTVRD4O">Width Constraint (Min=8mil) (Max=20mil) (Preferred=12mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDZQIYWPKAQ5M4N00EHISFK4WQEO014AOI5CKE1PNB1Y5FOZ5TIK1F">Routing Topology Rule(Topology=Shortest) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDVPVUX5Y0CVDSOGG0EQC4MDX5WJHX15CNAGOO4EM3DERRZIM2IICM">Power Plane Connect Rule(Relief Connect )(Expansion=20mil) (Conductor Width=10mil) (Air Gap=10mil) (Entries=4) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#ID4BGY4TQUH1BROJGFKI2OO1KN4IU0A2R5U1F3UZOCYT3LDNKSEQAF">Hole Size Constraint (Min=1mil) (Max=100mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDC1WR3P2ANX2HP51TKVSHBDXJ2N1V15VQE4DYA1ERSWB5KQ1RBG0F">Hole To Hole Clearance (Gap=10mil) (All),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDUQ3JX0YPALTTFYT5KVJ4NUVVGGTURUX111FS1KOLJPP0Z5VFSMJH">Minimum Solder Mask Sliver (Gap=10mil) (All),(All)</a></td>
+<td class="column2">25</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDAMUGVBTY0CXYRHZSIJDCATGALFJHCBN2HXO4CICIGW0NBPVGAWC">Silk To Solder Mask (Clearance=10mil) (IsPad),(All)</a></td>
+<td class="column2">15</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDFIMVFAWO3PELIAH5NPO30PRHAJAXQNCJZW4TIIJGZRSWMNSPVATC">Silk to Silk (Clearance=10mil) (All),(All)</a></td>
+<td class="column2">3</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDVJ3VY5F1OWSKOM1ZPGLYDO4TLFD4RTUFT4L5XABFZQTGVCX5S5XN">Net Antennae (Tolerance=0mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDEH4FQ0ASPDDRKHNIZQX3NLYXUNBZ5I2JROPKIMT0PKAJWFCZFHJ">Height Constraint (Min=0mil) (Max=1000mil) (Prefered=500mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr>
+<td style="font-weight : bold; text-align : right" class="column1">Total</td>
+<td style="font-weight : bold" class="column2">107</td>
+</tr>
+</table><br><a name="ID0MFV32DFWSDLH3W0ASCSMWFYGCD4DDQYCNS3SSD2JVPC1I3TS1ON"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Clearance Constraint (Gap=10mil) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3135.792mil|Location2.Y=3147.042mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3135.792mil|Location2.Y=3147.042mil|Absolute=True">Clearance Constraint: (7.874mil &lt; 10mil) Between Pad U3-1(4154.232mil,3134.528mil) on Top Layer And Pad U3-14(4180.315mil,3140.925mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3119.06mil|Location2.Y=3130.31mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3119.06mil|Location2.Y=3130.31mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-1(4154.232mil,3134.528mil) on Top Layer And Pad U3-2(4154.232mil,3114.843mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4162.08mil|Location2.X=4173.33mil|Location1.Y=3137.946mil|Location2.Y=3149.196mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4162.08mil|Location2.X=4173.33mil|Location1.Y=3137.946mil|Location2.Y=3149.196mil|Absolute=True">Clearance Constraint: (6.091mil &lt; 10mil) Between Pad U3-1(4154.232mil,3134.528mil) on Top Layer And Track (4130mil,3191.24mil)(4180.315mil,3140.925mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3099.375mil|Location2.Y=3110.625mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3099.375mil|Location2.Y=3110.625mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-10(4245.768mil,3114.843mil) on Top Layer And Pad U3-9(4245.768mil,3095.157mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4251.462mil|Location2.X=4262.712mil|Location1.Y=3097.93mil|Location2.Y=3109.18mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4251.462mil|Location2.X=4262.712mil|Location1.Y=3097.93mil|Location2.Y=3109.18mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-10(4245.768mil,3114.843mil) on Top Layer And Track (4245.768mil,3095.157mil)(4304.842mil,3095.157mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3135.792mil|Location2.Y=3147.042mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3135.792mil|Location2.Y=3147.042mil|Absolute=True">Clearance Constraint: (7.874mil &lt; 10mil) Between Pad U3-11(4245.768mil,3134.528mil) on Top Layer And Pad U3-12(4219.685mil,3140.925mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4226.67mil|Location2.X=4237.92mil|Location1.Y=3137.946mil|Location2.Y=3149.196mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4226.67mil|Location2.X=4237.92mil|Location1.Y=3137.946mil|Location2.Y=3149.196mil|Absolute=True">Clearance Constraint: (6.092mil &lt; 10mil) Between Pad U3-11(4245.768mil,3134.528mil) on Top Layer And Track (4219.685mil,3140.925mil)(4298.76mil,3220mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4204.217mil|Location2.X=4215.467mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4204.217mil|Location2.X=4215.467mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-12(4219.685mil,3140.925mil) on Top Layer And Pad U3-13(4200mil,3140.925mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4202.773mil|Location2.X=4214.023mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4202.773mil|Location2.X=4214.023mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-12(4219.685mil,3140.925mil) on Top Layer And Track (4200mil,3140.925mil)(4200mil,3295mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.532mil|Location2.X=4195.782mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.532mil|Location2.X=4195.782mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-13(4200mil,3140.925mil) on Top Layer And Pad U3-14(4180.315mil,3140.925mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4183.088mil|Location2.X=4194.338mil|Location1.Y=3135.3mil|Location2.Y=3146.55mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4183.088mil|Location2.X=4194.338mil|Location1.Y=3135.3mil|Location2.Y=3146.55mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-13(4200mil,3140.925mil) on Top Layer And Track (4130mil,3191.24mil)(4180.315mil,3140.925mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4205.662mil|Location2.X=4216.912mil|Location1.Y=3135.3mil|Location2.Y=3146.55mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4205.662mil|Location2.X=4216.912mil|Location1.Y=3135.3mil|Location2.Y=3146.55mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-13(4200mil,3140.925mil) on Top Layer And Track (4219.685mil,3140.925mil)(4298.76mil,3220mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4185.977mil|Location2.X=4197.227mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4185.977mil|Location2.X=4197.227mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-14(4180.315mil,3140.925mil) on Top Layer And Track (4200mil,3140.925mil)(4200mil,3295mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4148.607mil|Location2.X=4159.857mil|Location1.Y=3120.505mil|Location2.Y=3131.755mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4148.607mil|Location2.X=4159.857mil|Location1.Y=3120.505mil|Location2.Y=3131.755mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-2(4154.232mil,3114.843mil) on Top Layer And Track (3980.472mil,3134.528mil)(4154.232mil,3134.528mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-3(4154.232mil,3095.157mil) on Top Layer And Pad U3-4(4154.232mil,3075.472mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3078.245mil|Location2.Y=3089.495mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3078.245mil|Location2.Y=3089.495mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-3(4154.232mil,3095.157mil) on Top Layer And Track (3834.528mil,3075.472mil)(4154.232mil,3075.472mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True">Clearance Constraint: (7.874mil &lt; 10mil) Between Pad U3-4(4154.232mil,3075.472mil) on Top Layer And Pad U3-5(4180.315mil,3069.075mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.532mil|Location2.X=4195.782mil|Location1.Y=3074.769mil|Location2.Y=3086.019mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.532mil|Location2.X=4195.782mil|Location1.Y=3074.769mil|Location2.Y=3086.019mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-5(4180.315mil,3069.075mil) on Top Layer And Pad U3-6(4200mil,3069.075mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4183.088mil|Location2.X=4194.338mil|Location1.Y=3052.131mil|Location2.Y=3063.381mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4183.088mil|Location2.X=4194.338mil|Location1.Y=3052.131mil|Location2.Y=3063.381mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-6(4200mil,3069.075mil) on Top Layer And Track (4180.315mil,3019.685mil)(4180.315mil,3069.075mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True">Clearance Constraint: (7.874mil &lt; 10mil) Between Pad U3-7(4219.685mil,3069.075mil) on Top Layer And Pad U3-8(4245.768mil,3075.472mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U3-8(4245.768mil,3075.472mil) on Top Layer And Pad U3-9(4245.768mil,3095.157mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4240.143mil|Location2.X=4251.393mil|Location1.Y=3081.135mil|Location2.Y=3092.385mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4240.143mil|Location2.X=4251.393mil|Location1.Y=3081.135mil|Location2.Y=3092.385mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-8(4245.768mil,3075.472mil) on Top Layer And Track (4245.768mil,3095.157mil)(4304.842mil,3095.157mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4240.143mil|Location2.X=4251.393mil|Location1.Y=3078.245mil|Location2.Y=3089.495mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4240.143mil|Location2.X=4251.393mil|Location1.Y=3078.245mil|Location2.Y=3089.495mil|Absolute=True">Clearance Constraint: (8.795mil &lt; 10mil) Between Pad U3-9(4245.768mil,3095.157mil) on Top Layer And Track (4245.768mil,3075.472mil)(4285mil,3036.24mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4738.981mil|Location2.X=4750.231mil|Location1.Y=3162.958mil|Location2.Y=3174.208mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4738.981mil|Location2.X=4750.231mil|Location1.Y=3162.958mil|Location2.Y=3174.208mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U4-3(4757.402mil,3156.181mil) on Top Layer And Pad U4-4(4731.811mil,3156.181mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4740.903mil|Location2.X=4752.153mil|Location1.Y=3150.556mil|Location2.Y=3161.806mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4740.903mil|Location2.X=4752.153mil|Location1.Y=3150.556mil|Location2.Y=3161.806mil|Absolute=True">Clearance Constraint: (9.748mil &lt; 10mil) Between Pad U4-4(4731.811mil,3156.181mil) on Top Layer And Track (4757.402mil,3156.181mil)(4782.992mil,3156.181mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4738.981mil|Location2.X=4750.231mil|Location1.Y=3049.965mil|Location2.Y=3061.215mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4738.981mil|Location2.X=4750.231mil|Location1.Y=3049.965mil|Location2.Y=3061.215mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U4-5(4731.811mil,3043.189mil) on Top Layer And Pad U4-6(4757.402mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4737.82mil|Location2.X=4745.487mil|Location1.Y=3043.096mil|Location2.Y=3050.762mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4737.82mil|Location2.X=4745.487mil|Location1.Y=3043.096mil|Location2.Y=3050.762mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Pad U4-5(4731.811mil,3043.189mil) on Top Layer And Region (0 hole(s)) Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4764.572mil|Location2.X=4775.822mil|Location1.Y=3049.965mil|Location2.Y=3061.215mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4764.572mil|Location2.X=4775.822mil|Location1.Y=3049.965mil|Location2.Y=3061.215mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U4-6(4757.402mil,3043.189mil) on Top Layer And Pad U4-7(4782.992mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4790.162mil|Location2.X=4801.412mil|Location1.Y=3049.965mil|Location2.Y=3061.215mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4790.162mil|Location2.X=4801.412mil|Location1.Y=3049.965mil|Location2.Y=3061.215mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U4-7(4782.992mil,3043.189mil) on Top Layer And Pad U4-8(4808.583mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4789.001mil|Location2.X=4796.668mil|Location1.Y=3043.096mil|Location2.Y=3050.762mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4789.001mil|Location2.X=4796.668mil|Location1.Y=3043.096mil|Location2.Y=3050.762mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Pad U4-7(4782.992mil,3043.189mil) on Top Layer And Region (0 hole(s)) Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4814.592mil|Location2.X=4822.258mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4814.592mil|Location2.X=4822.258mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Pad U4-8(4808.583mil,3043.189mil) on Top Layer And Region (0 hole(s)) Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.593mil|Location2.X=4928.843mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.593mil|Location2.X=4928.843mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True">Clearance Constraint: (9.055mil &lt; 10mil) Between Pad U5-1(4941.969mil,3029.37mil) on Top Layer And Pad U5-2(4940.394mil,3009.685mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4961.147mil|Location2.X=4972.397mil|Location1.Y=3027.731mil|Location2.Y=3038.981mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4961.147mil|Location2.X=4972.397mil|Location1.Y=3027.731mil|Location2.Y=3038.981mil|Absolute=True">Clearance Constraint: (9.449mil &lt; 10mil) Between Pad U5-1(4941.969mil,3029.37mil) on Top Layer And Pad U5-6(4990mil,3029.37mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.593mil|Location2.X=4928.843mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.593mil|Location2.X=4928.843mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True">Clearance Constraint: (9.055mil &lt; 10mil) Between Pad U5-2(4940.394mil,3009.685mil) on Top Layer And Pad U5-3(4940.394mil,2990mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4967.2mil|Location2.X=4978.45mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4967.2mil|Location2.X=4978.45mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True">Clearance Constraint: (9.055mil &lt; 10mil) Between Pad U5-4(4990mil,2990mil) on Top Layer And Pad U5-5(4990mil,3009.685mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4967.2mil|Location2.X=4978.45mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4967.2mil|Location2.X=4978.45mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True">Clearance Constraint: (9.055mil &lt; 10mil) Between Pad U5-5(4990mil,3009.685mil) on Top Layer And Pad U5-6(4990mil,3029.37mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4790.162mil|Location2.X=4801.412mil|Location1.Y=2835.162mil|Location2.Y=2846.412mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4790.162mil|Location2.X=4801.412mil|Location1.Y=2835.162mil|Location2.Y=2846.412mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U7-3(4782.992mil,2853.189mil) on Top Layer And Pad U7-4(4808.583mil,2853.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4788.241mil|Location2.X=4799.491mil|Location1.Y=2847.564mil|Location2.Y=2858.814mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4788.241mil|Location2.X=4799.491mil|Location1.Y=2847.564mil|Location2.Y=2858.814mil|Absolute=True">Clearance Constraint: (9.748mil &lt; 10mil) Between Pad U7-4(4808.583mil,2853.189mil) on Top Layer And Track (4757.402mil,2853.189mil)(4782.992mil,2853.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4790.162mil|Location2.X=4801.412mil|Location1.Y=2948.155mil|Location2.Y=2959.405mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4790.162mil|Location2.X=4801.412mil|Location1.Y=2948.155mil|Location2.Y=2959.405mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U7-5(4808.583mil,2966.181mil) on Top Layer And Pad U7-6(4782.992mil,2966.181mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4794.907mil|Location2.X=4802.574mil|Location1.Y=2958.608mil|Location2.Y=2966.274mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4794.907mil|Location2.X=4802.574mil|Location1.Y=2958.608mil|Location2.Y=2966.274mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Pad U7-5(4808.583mil,2966.181mil) on Top Layer And Region (0 hole(s)) Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4764.572mil|Location2.X=4775.822mil|Location1.Y=2948.155mil|Location2.Y=2959.405mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4764.572mil|Location2.X=4775.822mil|Location1.Y=2948.155mil|Location2.Y=2959.405mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U7-6(4782.992mil,2966.181mil) on Top Layer And Pad U7-7(4757.402mil,2966.181mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4769.316mil|Location2.X=4776.983mil|Location1.Y=2958.608mil|Location2.Y=2966.274mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4769.316mil|Location2.X=4776.983mil|Location1.Y=2958.608mil|Location2.Y=2966.274mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Pad U7-6(4782.992mil,2966.181mil) on Top Layer And Region (0 hole(s)) Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4738.981mil|Location2.X=4750.231mil|Location1.Y=2948.155mil|Location2.Y=2959.405mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4738.981mil|Location2.X=4750.231mil|Location1.Y=2948.155mil|Location2.Y=2959.405mil|Absolute=True">Clearance Constraint: (5.906mil &lt; 10mil) Between Pad U7-7(4757.402mil,2966.181mil) on Top Layer And Pad U7-8(4731.811mil,2966.181mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4743.726mil|Location2.X=4751.392mil|Location1.Y=2958.608mil|Location2.Y=2966.274mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4743.726mil|Location2.X=4751.392mil|Location1.Y=2958.608mil|Location2.Y=2966.274mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Pad U7-7(4757.402mil,2966.181mil) on Top Layer And Region (0 hole(s)) Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4727.978mil|Location2.X=4735.644mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4727.978mil|Location2.X=4735.644mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Region (0 hole(s)) Top Layer And Track (4731.811mil,2966.181mil)(4731.811mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4753.568mil|Location2.X=4761.235mil|Location1.Y=2962.348mil|Location2.Y=2970.014mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4753.568mil|Location2.X=4761.235mil|Location1.Y=2962.348mil|Location2.Y=2970.014mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Region (0 hole(s)) Top Layer And Track (4757.402mil,2966.181mil)(4757.402mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4779.159mil|Location2.X=4786.825mil|Location1.Y=2962.348mil|Location2.Y=2970.014mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4779.159mil|Location2.X=4786.825mil|Location1.Y=2962.348mil|Location2.Y=2970.014mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Region (0 hole(s)) Top Layer And Track (4782.992mil,2966.181mil)(4782.992mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4779.159mil|Location2.X=4786.825mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4779.159mil|Location2.X=4786.825mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Region (0 hole(s)) Top Layer And Track (4782.992mil,2966.181mil)(4782.992mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4804.749mil|Location2.X=4812.416mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4804.749mil|Location2.X=4812.416mil|Location1.Y=3026.954mil|Location2.Y=3034.621mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Region (0 hole(s)) Top Layer And Track (4808.583mil,2966.181mil)(4808.583mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4804.749mil|Location2.X=4812.416mil|Location1.Y=2962.348mil|Location2.Y=2970.014mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4804.749mil|Location2.X=4812.416mil|Location1.Y=2962.348mil|Location2.Y=2970.014mil|Absolute=True">Clearance Constraint: (Collision &lt; 10mil) Between Region (0 hole(s)) Top Layer And Track (4808.583mil,2966.181mil)(4808.583mil,3043.189mil) on Top Layer </acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDKNGMVKG1PXQQHE5EIVBWR44LFIY2FKXUMR1TDVHTBZS4VRRKVJ2F"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Short-Circuit Constraint (Allowed=No) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4714.479mil|Location2.X=4749.144mil|Location1.Y=3025.856mil|Location2.Y=3060.521mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4714.479mil|Location2.X=4749.144mil|Location1.Y=3025.856mil|Location2.Y=3060.521mil|Absolute=True">Short-Circuit Constraint: Between Pad U4-5(4731.811mil,3043.189mil) on Top Layer And Region (0 hole(s)) Top Layer Location : [X = 4731.811mil][Y = 3043.189mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4765.66mil|Location2.X=4800.325mil|Location1.Y=3025.856mil|Location2.Y=3060.521mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4765.66mil|Location2.X=4800.325mil|Location1.Y=3025.856mil|Location2.Y=3060.521mil|Absolute=True">Short-Circuit Constraint: Between Pad U4-7(4782.992mil,3043.189mil) on Top Layer And Region (0 hole(s)) Top Layer Location : [X = 4782.992mil][Y = 3043.189mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4791.25mil|Location2.X=4825.915mil|Location1.Y=3025.856mil|Location2.Y=3060.521mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4791.25mil|Location2.X=4825.915mil|Location1.Y=3025.856mil|Location2.Y=3060.521mil|Absolute=True">Short-Circuit Constraint: Between Pad U4-8(4808.583mil,3043.189mil) on Top Layer And Region (0 hole(s)) Top Layer Location : [X = 4808.583mil][Y = 3043.189mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4791.25mil|Location2.X=4825.915mil|Location1.Y=2948.849mil|Location2.Y=2983.514mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4791.25mil|Location2.X=4825.915mil|Location1.Y=2948.849mil|Location2.Y=2983.514mil|Absolute=True">Short-Circuit Constraint: Between Pad U7-5(4808.583mil,2966.181mil) on Top Layer And Region (0 hole(s)) Top Layer Location : [X = 4808.583mil][Y = 2966.181mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4765.66mil|Location2.X=4800.325mil|Location1.Y=2948.849mil|Location2.Y=2983.514mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4765.66mil|Location2.X=4800.325mil|Location1.Y=2948.849mil|Location2.Y=2983.514mil|Absolute=True">Short-Circuit Constraint: Between Pad U7-6(4782.992mil,2966.181mil) on Top Layer And Region (0 hole(s)) Top Layer Location : [X = 4782.992mil][Y = 2966.181mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4740.069mil|Location2.X=4774.734mil|Location1.Y=2948.849mil|Location2.Y=2983.514mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4740.069mil|Location2.X=4774.734mil|Location1.Y=2948.849mil|Location2.Y=2983.514mil|Absolute=True">Short-Circuit Constraint: Between Pad U7-7(4757.402mil,2966.181mil) on Top Layer And Region (0 hole(s)) Top Layer Location : [X = 4757.402mil][Y = 2966.181mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4721.117mil|Location2.X=4742.505mil|Location1.Y=3028.333mil|Location2.Y=3049.721mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4721.117mil|Location2.X=4742.505mil|Location1.Y=3028.333mil|Location2.Y=3049.721mil|Absolute=True">Short-Circuit Constraint: Between Region (0 hole(s)) Top Layer And Track (4731.811mil,2966.181mil)(4731.811mil,3043.189mil) on Top Layer Location : [X = 4731.811mil][Y = 3039.027mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4746.708mil|Location2.X=4768.096mil|Location1.Y=2959.649mil|Location2.Y=2981.037mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4746.708mil|Location2.X=4768.096mil|Location1.Y=2959.649mil|Location2.Y=2981.037mil|Absolute=True">Short-Circuit Constraint: Between Region (0 hole(s)) Top Layer And Track (4757.402mil,2966.181mil)(4757.402mil,3043.189mil) on Top Layer Location : [X = 4757.402mil][Y = 2970.343mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4772.298mil|Location2.X=4793.686mil|Location1.Y=2959.649mil|Location2.Y=2981.037mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4772.298mil|Location2.X=4793.686mil|Location1.Y=2959.649mil|Location2.Y=2981.037mil|Absolute=True">Short-Circuit Constraint: Between Region (0 hole(s)) Top Layer And Track (4782.992mil,2966.181mil)(4782.992mil,3043.189mil) on Top Layer Location : [X = 4782.992mil][Y = 2970.343mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4772.298mil|Location2.X=4793.686mil|Location1.Y=3028.333mil|Location2.Y=3049.721mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4772.298mil|Location2.X=4793.686mil|Location1.Y=3028.333mil|Location2.Y=3049.721mil|Absolute=True">Short-Circuit Constraint: Between Region (0 hole(s)) Top Layer And Track (4782.992mil,2966.181mil)(4782.992mil,3043.189mil) on Top Layer Location : [X = 4782.992mil][Y = 3039.027mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4797.889mil|Location2.X=4819.277mil|Location1.Y=2959.649mil|Location2.Y=2981.037mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4797.889mil|Location2.X=4819.277mil|Location1.Y=2959.649mil|Location2.Y=2981.037mil|Absolute=True">Short-Circuit Constraint: Between Region (0 hole(s)) Top Layer And Track (4808.583mil,2966.181mil)(4808.583mil,3043.189mil) on Top Layer Location : [X = 4808.583mil][Y = 2970.343mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4797.889mil|Location2.X=4819.277mil|Location1.Y=3028.333mil|Location2.Y=3049.721mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4797.889mil|Location2.X=4819.277mil|Location1.Y=3028.333mil|Location2.Y=3049.721mil|Absolute=True">Short-Circuit Constraint: Between Region (0 hole(s)) Top Layer And Track (4808.583mil,2966.181mil)(4808.583mil,3043.189mil) on Top Layer Location : [X = 4808.583mil][Y = 3039.027mil]</acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDD1JJJDUZVAGCJND2VUNPMPONJH3NKEUBZHOKRKGBJLE0BJLF41AB"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Un-Routed Net Constraint ( (All) )</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4142.913mil|Location2.X=4206.89mil|Location1.Y=3057.756mil|Location2.Y=3102.047mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4142.913mil|Location2.X=4206.89mil|Location1.Y=3057.756mil|Location2.Y=3102.047mil|Absolute=True">Un-Routed Net Constraint: Net GND Between Pad U3-3(4154.232mil,3095.157mil) on Top Layer And Pad U3-6(4200mil,3069.075mil) on Top Layer </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=3870mil|Location2.X=4280.315mil|Location1.Y=3180mil|Location2.Y=3169.075mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=3870mil|Location2.X=4280.315mil|Location1.Y=3180mil|Location2.Y=3169.075mil|Absolute=True">Un-Routed Net Constraint: Net 3V3 Between Track (3970mil,2945mil)(3970mil,3280mil) on Bottom Layer And Pad U3-5(4180.315mil,3069.075mil) on Top Layer </acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDUQ3JX0YPALTTFYT5KVJ4NUVVGGTURUX111FS1KOLJPP0Z5VFSMJH"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Minimum Solder Mask Sliver (Gap=10mil) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3135.792mil|Location2.Y=3147.042mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3135.792mil|Location2.Y=3147.042mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (7.874mil &lt; 10mil) Between Pad U3-1(4154.232mil,3134.528mil) on Top Layer And Pad U3-14(4180.315mil,3140.925mil) on Top Layer [Top Solder] Mask Sliver [7.874mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3119.06mil|Location2.Y=3130.31mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3119.06mil|Location2.Y=3130.31mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-1(4154.232mil,3134.528mil) on Top Layer And Pad U3-2(4154.232mil,3114.843mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3119.06mil|Location2.Y=3130.31mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3119.06mil|Location2.Y=3130.31mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-10(4245.768mil,3114.843mil) on Top Layer And Pad U3-11(4245.768mil,3134.528mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3099.375mil|Location2.Y=3110.625mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3099.375mil|Location2.Y=3110.625mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-10(4245.768mil,3114.843mil) on Top Layer And Pad U3-9(4245.768mil,3095.157mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3123.981mil|Location2.Y=3135.231mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3123.981mil|Location2.Y=3135.231mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (7.874mil &lt; 10mil) Between Pad U3-11(4245.768mil,3134.528mil) on Top Layer And Pad U3-12(4219.685mil,3140.925mil) on Top Layer [Top Solder] Mask Sliver [7.874mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4204.217mil|Location2.X=4215.467mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4204.217mil|Location2.X=4215.467mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-12(4219.685mil,3140.925mil) on Top Layer And Pad U3-13(4200mil,3140.925mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.533mil|Location2.X=4195.783mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.533mil|Location2.X=4195.783mil|Location1.Y=3146.619mil|Location2.Y=3157.869mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-13(4200mil,3140.925mil) on Top Layer And Pad U3-14(4180.315mil,3140.925mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3099.375mil|Location2.Y=3110.625mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3099.375mil|Location2.Y=3110.625mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-2(4154.232mil,3114.843mil) on Top Layer And Pad U3-3(4154.232mil,3095.157mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4137.288mil|Location2.X=4148.538mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-3(4154.232mil,3095.157mil) on Top Layer And Pad U3-4(4154.232mil,3075.472mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4163.863mil|Location2.X=4175.113mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (7.874mil &lt; 10mil) Between Pad U3-4(4154.232mil,3075.472mil) on Top Layer And Pad U3-5(4180.315mil,3069.075mil) on Top Layer [Top Solder] Mask Sliver [7.874mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.533mil|Location2.X=4195.783mil|Location1.Y=3074.769mil|Location2.Y=3086.019mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4184.533mil|Location2.X=4195.783mil|Location1.Y=3074.769mil|Location2.Y=3086.019mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-5(4180.315mil,3069.075mil) on Top Layer And Pad U3-6(4200mil,3069.075mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4204.217mil|Location2.X=4215.467mil|Location1.Y=3052.131mil|Location2.Y=3063.381mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4204.217mil|Location2.X=4215.467mil|Location1.Y=3052.131mil|Location2.Y=3063.381mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-6(4200mil,3069.075mil) on Top Layer And Pad U3-7(4219.685mil,3069.075mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4224.887mil|Location2.X=4236.137mil|Location1.Y=3062.958mil|Location2.Y=3074.208mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (7.874mil &lt; 10mil) Between Pad U3-7(4219.685mil,3069.075mil) on Top Layer And Pad U3-8(4245.768mil,3075.472mil) on Top Layer [Top Solder] Mask Sliver [7.874mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4228.824mil|Location2.X=4240.074mil|Location1.Y=3079.69mil|Location2.Y=3090.94mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (5.906mil &lt; 10mil) Between Pad U3-8(4245.768mil,3075.472mil) on Top Layer And Pad U3-9(4245.768mil,3095.157mil) on Top Layer [Top Solder] Mask Sliver [5.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.594mil|Location2.X=4928.844mil|Location1.Y=3013.903mil|Location2.Y=3025.153mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.594mil|Location2.X=4928.844mil|Location1.Y=3013.903mil|Location2.Y=3025.153mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (1.055mil &lt; 10mil) Between Pad U5-1(4941.969mil,3029.37mil) on Top Layer And Pad U5-2(4940.394mil,3009.685mil) on Top Layer [Top Solder] Mask Sliver [1.055mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4961.147mil|Location2.X=4972.397mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4961.147mil|Location2.X=4972.397mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (6.187mil &lt; 10mil) Between Pad U5-1(4941.969mil,3029.37mil) on Top Layer And Pad U5-5(4990mil,3009.685mil) on Top Layer [Top Solder] Mask Sliver [6.187mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4961.147mil|Location2.X=4972.397mil|Location1.Y=3027.731mil|Location2.Y=3038.981mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4961.147mil|Location2.X=4972.397mil|Location1.Y=3027.731mil|Location2.Y=3038.981mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (1.449mil &lt; 10mil) Between Pad U5-1(4941.969mil,3029.37mil) on Top Layer And Pad U5-6(4990mil,3029.37mil) on Top Layer [Top Solder] Mask Sliver [1.449mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.594mil|Location2.X=4928.844mil|Location1.Y=2994.218mil|Location2.Y=3005.468mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4917.594mil|Location2.X=4928.844mil|Location1.Y=2994.218mil|Location2.Y=3005.468mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (1.055mil &lt; 10mil) Between Pad U5-2(4940.394mil,3009.685mil) on Top Layer And Pad U5-3(4940.394mil,2990mil) on Top Layer [Top Solder] Mask Sliver [1.055mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (8.576mil &lt; 10mil) Between Pad U5-2(4940.394mil,3009.685mil) on Top Layer And Pad U5-4(4990mil,2990mil) on Top Layer [Top Solder] Mask Sliver [8.576mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=3008.046mil|Location2.Y=3019.296mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=3008.046mil|Location2.Y=3019.296mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (4.598mil &lt; 10mil) Between Pad U5-2(4940.394mil,3009.685mil) on Top Layer And Pad U5-5(4990mil,3009.685mil) on Top Layer [Top Solder] Mask Sliver [4.598mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=3013.902mil|Location2.Y=3025.152mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (8.576mil &lt; 10mil) Between Pad U5-2(4940.394mil,3009.685mil) on Top Layer And Pad U5-6(4990mil,3029.37mil) on Top Layer [Top Solder] Mask Sliver [8.576mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=2988.361mil|Location2.Y=2999.611mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=2988.361mil|Location2.Y=2999.611mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (4.598mil &lt; 10mil) Between Pad U5-3(4940.394mil,2990mil) on Top Layer And Pad U5-4(4990mil,2990mil) on Top Layer [Top Solder] Mask Sliver [4.598mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4959.572mil|Location2.X=4970.822mil|Location1.Y=2994.217mil|Location2.Y=3005.467mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (8.576mil &lt; 10mil) Between Pad U5-3(4940.394mil,2990mil) on Top Layer And Pad U5-5(4990mil,3009.685mil) on Top Layer [Top Solder] Mask Sliver [8.576mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5001.55mil|Location2.X=5012.8mil|Location1.Y=2994.218mil|Location2.Y=3005.468mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5001.55mil|Location2.X=5012.8mil|Location1.Y=2994.218mil|Location2.Y=3005.468mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (1.055mil &lt; 10mil) Between Pad U5-4(4990mil,2990mil) on Top Layer And Pad U5-5(4990mil,3009.685mil) on Top Layer [Top Solder] Mask Sliver [1.055mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5001.55mil|Location2.X=5012.8mil|Location1.Y=3013.903mil|Location2.Y=3025.153mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5001.55mil|Location2.X=5012.8mil|Location1.Y=3013.903mil|Location2.Y=3025.153mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (1.055mil &lt; 10mil) Between Pad U5-5(4990mil,3009.685mil) on Top Layer And Pad U5-6(4990mil,3029.37mil) on Top Layer [Top Solder] Mask Sliver [1.055mil]</acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDAMUGVBTY0CXYRHZSIJDCATGALFJHCBN2HXO4CICIGW0NBPVGAWC"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Silk To Solder Mask (Clearance=10mil) (IsPad),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4176.735mil|Location2.X=4187.985mil|Location1.Y=4269.375mil|Location2.Y=4280.625mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4176.735mil|Location2.X=4187.985mil|Location1.Y=4269.375mil|Location2.Y=4280.625mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (7.003mil &lt; 10mil) Between Arc (4170.984mil,4275mil) on Top Overlay And Pad U2-1(4240mil,4270mil) on Top Layer [Top Overlay] to [Top Solder] clearance [7.003mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=4226.792mil|Location2.Y=4234.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=4226.792mil|Location2.Y=4234.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-1(4240mil,4270mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3826.792mil|Location2.Y=3834.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3826.792mil|Location2.Y=3834.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-10(4860mil,3870mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3926.792mil|Location2.Y=3934.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3926.792mil|Location2.Y=3934.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-11(4860mil,3970mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=4026.792mil|Location2.Y=4034.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=4026.792mil|Location2.Y=4034.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-12(4860mil,4070mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=4126.792mil|Location2.Y=4134.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=4126.792mil|Location2.Y=4134.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-13(4860mil,4170mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=4226.792mil|Location2.Y=4234.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=4226.792mil|Location2.Y=4234.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-14(4860mil,4270mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=4126.792mil|Location2.Y=4134.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=4126.792mil|Location2.Y=4134.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-2(4240mil,4170mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=4026.792mil|Location2.Y=4034.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=4026.792mil|Location2.Y=4034.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-3(4240mil,4070mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3926.792mil|Location2.Y=3934.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3926.792mil|Location2.Y=3934.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-4(4240mil,3970mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3826.792mil|Location2.Y=3834.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3826.792mil|Location2.Y=3834.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-5(4240mil,3870mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3726.792mil|Location2.Y=3734.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3726.792mil|Location2.Y=3734.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-6(4240mil,3770mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3626.792mil|Location2.Y=3634.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4196.167mil|Location2.X=4203.833mil|Location1.Y=3626.792mil|Location2.Y=3634.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-7(4240mil,3670mil) on Top Layer And Track (4200mil,3560mil)(4200mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3626.792mil|Location2.Y=3634.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3626.792mil|Location2.Y=3634.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-8(4860mil,3670mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3726.792mil|Location2.Y=3734.459mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4896.167mil|Location2.X=4903.833mil|Location1.Y=3726.792mil|Location2.Y=3734.459mil|Absolute=True">Silk To Solder Mask Clearance Constraint: (Collision &lt; 10mil) Between Pad U2-9(4860mil,3770mil) on Top Layer And Track (4900mil,3560mil)(4900mil,4385mil) on Top Overlay [Top Overlay] to [Top Solder] clearance [0mil]</acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDFIMVFAWO3PELIAH5NPO30PRHAJAXQNCJZW4TIIJGZRSWMNSPVATC"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Silk to Silk (Clearance=10mil) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4059.373mil|Location2.X=4070.623mil|Location1.Y=3819.375mil|Location2.Y=3830.625mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=4059.373mil|Location2.X=4070.623mil|Location1.Y=3819.375mil|Location2.Y=3830.625mil|Absolute=True">Silk To Silk Clearance Constraint: (0.02mil &lt; 10mil) Between Text "C3" (4055.016mil,3830.01mil) on Top Overlay And Text "R7" (3965.016mil,3760.01mil) on Top Overlay Silk Text to Silk Clearance [0.019mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=3769.362mil|Location2.X=3780.612mil|Location1.Y=3821.875mil|Location2.Y=3833.125mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=3769.362mil|Location2.X=3780.612mil|Location1.Y=3821.875mil|Location2.Y=3833.125mil|Absolute=True">Silk To Silk Clearance Constraint: (5.019mil &lt; 10mil) Between Text "Q1" (3755.013mil,3760.01mil) on Top Overlay And Text "U1" (3695.013mil,3835.01mil) on Top Overlay Silk Text to Silk Clearance [5.019mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=3694.373mil|Location2.X=3705.623mil|Location1.Y=3821.875mil|Location2.Y=3833.125mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_esp32\PCB_ESP32.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=3694.373mil|Location2.X=3705.623mil|Location1.Y=3821.875mil|Location2.Y=3833.125mil|Absolute=True">Silk To Silk Clearance Constraint: (8.056mil &lt; 10mil) Between Text "R4" (3605.016mil,3760.01mil) on Top Overlay And Text "U1" (3695.013mil,3835.01mil) on Top Overlay Silk Text to Silk Clearance [8.056mil]</acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br></body>
+</html>

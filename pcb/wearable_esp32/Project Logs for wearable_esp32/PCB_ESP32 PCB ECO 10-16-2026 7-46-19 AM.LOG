@@ -1,0 +1,4 @@
+Removed Member From Class: ClassName=ESP32 Member=J2
+Added Component: Designator=J?(PCBComponent_1)
+Added Net: Name=VCC
+Added Member To Class: ClassName=ESP32 Member=Component J? PogoFemale-3Pin

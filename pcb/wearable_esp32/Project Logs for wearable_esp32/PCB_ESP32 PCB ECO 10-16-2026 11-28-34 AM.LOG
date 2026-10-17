@@ -1,0 +1,12 @@
+Removed Member From Class: ClassName=Power Member=U1
+Add component: Footprint Not Found CAPC1005X55N
+Add component: Footprint Not Found RESC1005X40N
+Add Pin To Net: Unknown Pin: Pin C6-1
+Add Pin To Net: Unknown Pin: Pin C6-2
+Add Pin To Net: Unknown Pin: Pin R9-1
+Add Pin To Net: Unknown Pin: Pin R9-2
+Add Class Member: Failed to add class member : Component C6 GCM155R71H104KE02D
+Added Member To Class: ClassName=Power Member=Component C8 C0603C105K4RACTU
+Added Member To Class: ClassName=ESP32 Member=Component R5 AT0805FRE07100KL
+Add Class Member: Failed to add class member : Component R9 RC0402FR-07330RL
+Added Member To Class: ClassName=Power Member=Component U5 BQ29700DSER
