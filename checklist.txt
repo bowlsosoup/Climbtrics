@@ -1,0 +1,41 @@
+Signal wires: pan to GPIO12 (pin 32) and tilt to GPIO13 (pin 33). 
+On Hitec servos the signal wire is yellow, power is red and ground is black. 
+The servo expects a 3-5 V pulse, so the Pi’s 3.3 V output is fine.
+
+
+
+In pose_mx_async.py, make four small edits:
+# top of file
+from pantilt import PanTilt
+
+# in PoseApp.__init__
+self.servos = None
+
+# in _run(), just before creating AsyncAccl
+self.servos = PanTilt()
+
+# in _run()'s finally block
+if self.servos:
+    self.servos.close()
+
+# in _process(), inside the `if radius > 8:` block after tracked = True
+m = vis > VIS_THRESHOLD
+if self.servos and m.sum() >= 4:
+    xs, ys = pts[:33, 0][m], pts[:33, 1][m]
+    cx, cy = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
+    self.servos.update((cx - w / 2) / (w / 2), (cy - h / 2) / (h / 2))
+
+git config --global --user.name --unset????? 
+
+
+Run away to a limit: that axis is backwards. 
+Set pan_sign=-1 or tilt_sign=-1 in PanTilt(...). 
+Your frame is mirrored with cv2.flip, so the pan sign is easy to get wrong. 
+The limits stop it from going too far, and Ctrl+C is there if it starts moving too fast.
+Oscillating or hunting: lower kp_pan and kp_tilt, or raise deadband. 
+Results arrive a couple of frames late, so the controller is acting on slightly old positions. 
+High gain makes that overshoot, which is why I defaulted to a low gain, a cap on step size and a deadband. 
+If it’s sluggish, raise the gains gradually.
+Tracking drops while the camera moves: the crop is stored in frame coordinates, so after a camera move it’s a little stale. 
+The fallback is the centered square, which is where the person is heading anyway, so it should recover. 
+Smooth motion helps here, which is another reason to keep the gains low.
