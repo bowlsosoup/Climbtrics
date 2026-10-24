@@ -202,6 +202,10 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
+[GeneratedDocument1]
+DocumentPath=Project Outputs for wearable_esp32\Design Rule Check - PCB_ESP32.html
+DItemRevisionGUID=
+
 [SearchPath1]
 Path=..\components\WearableESP32\*.*
 IncludeSubFolders=1
