@@ -134,7 +134,7 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=FHGGHSQP
 
 [Document6]
 DocumentPath=Libraries\TPS259530DSGR.PcbLib
@@ -239,7 +239,7 @@ GenerateClassCluster=0
 DocumentUniqueId=BFTWCIPP
 
 [Document12]
-DocumentPath=Libraries\ESD441DPLR.PcbLib
+DocumentPath=Libraries\ESD441DPYR.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
 AnnotationIndexControlEnabled=0
@@ -253,10 +253,10 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=IECXHSPW
 
 [Document13]
-DocumentPath=Libraries\ESD441DPLR.SchLib
+DocumentPath=Libraries\ESD441DPYR.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
 AnnotationIndexControlEnabled=0
@@ -349,6 +349,10 @@ DocumentPath=Project Outputs for Charging_Base_v1\Design Rule Check - PCB_v1.htm
 DItemRevisionGUID=
 
 [GeneratedDocument3]
+DocumentPath=Project Outputs for Charging_Base_v2\Design Rule Check - PCB_v2.html
+DItemRevisionGUID=
+
+[GeneratedDocument4]
 DocumentPath=PCB 10-20-2026 9-29-54 PM.WAS
 DItemRevisionGUID=
 
@@ -1448,10 +1452,10 @@ ParameterUpdate16=1
 ModelTypeGroup0=PCBLIB
 ModelTypeUpdate0=1
 ModelType0=PCBLIB
-ModelName0=3.2X1.6X1.1
+ModelName0=1608[0603]
 ModelUpdate0=1
 ModelType1=PCBLIB
-ModelName1=AXIAL-0.3
+ModelName1=3.2X1.6X1.1
 ModelUpdate1=1
 ModelType2=PCBLIB
 ModelName2=CONN_10164359-00011LF_AMP
@@ -1460,10 +1464,10 @@ ModelType3=PCBLIB
 ModelName3=DSG0008A
 ModelUpdate3=1
 ModelType4=PCBLIB
-ModelName4=PCBComponent_1
+ModelName4=J1-0603
 ModelUpdate4=1
 ModelType5=PCBLIB
-ModelName5=RAD-0.3
+ModelName5=PCBComponent_1
 ModelUpdate5=1
 ModelType6=PCBLIB
 ModelName6=SOT-23-5_MC_MCH
