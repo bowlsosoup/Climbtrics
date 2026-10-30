@@ -1,0 +1,16 @@
+Change Component DesignItemId : Designator=D2 Old DesignItemId=LED0 New DesignItemId=LTST-C190GKT
+Change Footprint: Footprint Not Found DO-35A
+Change Component Comment : Designator=D2 Old Comment=LED0 New Comment=LTST-C190GKT
+Change Component Description : Designator=D2 Old Description=Typical INFRARED GaAs LED New Description=
+Change Component Library : Designator=D2 Old Library=Miscellaneous Devices.IntLib New Library=LTST-C190GKT.SchLib
+Change component parameters: Designator = "D2" ("D2"); Footprint = "LEDM1608X80"; UniqueID = "\UDHYYHJB\ARVRTBEN" ("\UDHYYHJB\ARVRTBEN")
+Change component parameters (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "MF"; Value = "{'manufacturer': u'Lite-On Inc.'}"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "MP"; Value = "LTST-C190GKT"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Added Pin To Net: NetName=GND Pin=D2-C
+Added Pin To Net: NetName=NetD2_A Pin=D2-A
+Added Pin To Net: NetName=NetD2_A Pin=R14-1
+Added Net: Name=NetD2_A

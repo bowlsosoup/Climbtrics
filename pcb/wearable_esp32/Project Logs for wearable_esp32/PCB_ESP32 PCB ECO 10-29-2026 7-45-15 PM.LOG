@@ -1,0 +1,18 @@
+Removed Pin From Net: NetName=NetD3_2 Pin=D3-2
+Change Component DesignItemId : Designator=D3 Old DesignItemId=CMP-004-00417-1 New DesignItemId=BAS16J,135
+Change Component Footprint: Designator=D3 Old Footprint=FP-017AG-MFG New Footprint=SC-90_SOD323F_NEX
+Change Component Comment : Designator=D3 Old Comment=Diode 1N4149 New Comment=BAS16J,135
+Change Component Description : Designator=D3 Old Description=Computer Diode New Description=Description
+Change Component Library : Designator=D3 Old Library=University of Michigan Solar Car Team New Library=BAS16J,135.SchLib
+Change Managed Component Library Link : Designator=D3 Old VaultGUID= New VaultGUID= Old ItemGUID=A073EECB-3199-4B88-AF26-C579FEC707E6 New ItemGUID= Old RevisionGUID=16416DAF-097E-4710-8D03-D3E9D4474143 New RevisionGUID=
+Change component parameters: Designator = "D3" ("D3"); Footprint = "FP-017AG-MFG"; UniqueID = "\UDHYYHJB\RESYHFRI" ("\UDHYYHJB\RESYHFRI")
+Change component parameters (AddParameter): Name = "Copyright"; Value = "Copyright (C) 2025 Ultra Librarian. All rights reserved."; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Manufacturer_Name"; Value = "Nexperia"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Manufacturer_Part_Number"; Value = "BAS16J,135"; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "RefDes"; Value = ""; VariantName = "[No Variations]"
+Change component parameters (AddParameter): Name = "Type"; Value = ""; VariantName = "[No Variations]"
+Added Pin To Net: NetName=NetD3_2 Pin=D3-1
+Change Net Name : Old Net Name=NetD3_2 New Net Name=NetD3_1
+Added Pin To Net: NetName=NetD3_2 Pin=D3-2
+Added Pin To Net: NetName=NetD3_2 Pin=U7-7
+Added Net: Name=NetD3_2

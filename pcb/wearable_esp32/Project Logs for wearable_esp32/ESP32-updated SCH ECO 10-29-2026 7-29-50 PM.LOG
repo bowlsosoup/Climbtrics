@@ -1,0 +1,76 @@
+Remove Pin=J1-2 From Net=Cell-
+Remove Pin=J3-2 From Net=SDO
+Remove Pin=J3-3 From Net=INT1
+Remove Pin=J3-4 From Net=INT2
+Remove Pin=J4-2 From Net=CS_3V
+Remove Pin=J4-3 From Net=SDA_3V
+Remove Pin=J4-4 From Net=SCL_3V
+Change Component Footprint: Designator=J2 Old Footprint=CON4_1X4_TU_HTS_SAI New Footprint=CONN_PPPC041LGBN-RC_SUL
+Change Component Footprint: Designator=J4 Old Footprint=CON4_1X4_TU_HTS_SAI New Footprint=PCBComponent_1
+Change Component Footprint: Designator=D3 Old Footprint=DO-35A New Footprint=FP-017AG-MFG
+Change Component Footprint: Designator=D2 Old Footprint=LED-0 New Footprint=LEDM1608X80
+Change Component Footprint: Designator=R4 Old Footprint=RES_ERJ2RKF2201X New Footprint=FP-AT0805-MFG
+Change Component Footprint: Designator=R5 Old Footprint=RES_ERJ2RKF2201X New Footprint=FP-AT0805-MFG
+Change Component Footprint: Designator=R8 Old Footprint=RES_ERJ2RKF2201X New Footprint=FP-AT0805-MFG
+Change Component Footprint: Designator=R9 Old Footprint=RES_ERJ2RKF2201X New Footprint=FP-AT0805-MFG
+Change Component Footprint: Designator=R11 Old Footprint=RES_ERJ2RKF2201X New Footprint=FP-AT0805-MFG
+Change Component Footprint: Designator=R12 Old Footprint=RES_ERJ2RKF2201X New Footprint=FP-AT0805-MFG
+Change Component Footprint: Designator=U6 Old Footprint=RM_8_ADI New Footprint=FP-SOT25-IPC_A
+Change Component Footprint: Designator=U5 Old Footprint=RM_8_ADI New Footprint=SON50P150X150X80-6N
+Change Component Footprint: Designator=U7 Old Footprint=SOP65P640X120-14N New Footprint=TRANS_CSD16406Q3
+Change Component Comment: Designator=C5 Old Comment=0.1uF New Comment=C0603C105K4RACTU
+Change Component Comment: Designator=C9 Old Comment=0.1uF New Comment=C0603C105K4RACTU
+Change Component Comment: Designator=C10 Old Comment=0.1uF New Comment=C0603C105K4RACTU
+Change Component Comment: Designator=R8 Old Comment=10K New Comment=AT0805FRE07100KL
+Change Component Comment: Designator=R9 Old Comment=10K New Comment=AT0805FRE07100KL
+Change Component Comment: Designator=R11 Old Comment=10K New Comment=AT0805FRE07100KL
+Change Component Comment: Designator=R12 Old Comment=10K New Comment=AT0805FRE07100KL
+Change Component Comment: Designator=R10 Old Comment=10K New Comment=ERJ2RKF2201X
+Change Component Comment: Designator=R17 Old Comment=10K New Comment=ERJ2RKF2201X
+Change Component Comment: Designator=C6 Old Comment=26nF New Comment=C0603C105K4RACTU
+Change Component Comment: Designator=R5 Old Comment=134K New Comment=AT0805FRE07100KL
+Change Component Comment: Designator=R4 Old Comment=169K New Comment=AT0805FRE07100KL
+Change Component Comment: Designator=U5 Old Comment=AD8236ARMZ-R7 Inst. OpAmp New Comment=BQ29700DSER
+Change Component Comment: Designator=U6 Old Comment=AD8617ARMZ Dual OpAmp New Comment=AP2112K-3.3TRG1
+Change Component Comment: Designator=U7 Old Comment=AD8619ARUZ Quad OpAmp New Comment=CSD16406Q3
+Change Component Comment: Designator=D3 Old Comment=Diode 1N4149 New Comment=1N4148
+Change Component Comment: Designator=D2 Old Comment=LED0 New Comment=
+Change Component Comment: Designator=J4 Old Comment=TS-104-T-A New Comment=PogoFemale-3Pin
+Change Component Comment: Designator=J2 Old Comment=TS-104-T-A New Comment=PPPC041LGBN-RC
+Change Component Designator: OldDesignator=C5 NewDesignator=C1
+Change Component Designator: OldDesignator=C6 NewDesignator=C2
+Change Component Designator: OldDesignator=C8 NewDesignator=C7
+Change Component Designator: OldDesignator=C9 NewDesignator=C4
+Change Component Designator: OldDesignator=C10 NewDesignator=C5
+Change Component Designator: OldDesignator=C11 NewDesignator=C6
+Change Component Designator: OldDesignator=C14 NewDesignator=C3
+Change Component Designator: OldDesignator=D3 NewDesignator=D1
+Change Component Designator: OldDesignator=J2 NewDesignator=J1
+Change Component Designator: OldDesignator=J4 NewDesignator=J3
+Change Component Designator: OldDesignator=R4 NewDesignator=R1
+Change Component Designator: OldDesignator=R5 NewDesignator=R4
+Change Component Designator: OldDesignator=R9 NewDesignator=R7
+Change Component Designator: OldDesignator=R10 NewDesignator=R9
+Change Component Designator: OldDesignator=R11 NewDesignator=R5
+Change Component Designator: OldDesignator=R12 NewDesignator=R6
+Change Component Designator: OldDesignator=R17 NewDesignator=R10
+Change Component Designator: OldDesignator=R20 NewDesignator=R2
+Change Component Designator: OldDesignator=R21 NewDesignator=R3
+Change Component Designator: OldDesignator=U8 NewDesignator=U1
+Change Component Designator: OldDesignator=U9 NewDesignator=U2
+Change Component Designator: OldDesignator=U10 NewDesignator=U3
+Add Pin To Net: Pin=J3-2 Old Net=CS_3V New Net=Cell-
+Add Pin To Net: Pin=P1-1 Old Net=VCC New Net=Node 19
+Change Pin Designator/Name:  Old Designator=C1-2 Old Name=2 New Designator =2 New Name=2
+Change Pin Designator/Name:  Old Designator=C4-2 Old Name=2 New Designator =1 New Name=1
+Change Pin Designator/Name:  Old Designator=C2-2 Old Name=2 New Designator =2 New Name=2
+Change Pin Designator/Name:  Old Designator=C7-2 Old Name=2 New Designator =2 New Name=2
+Change Pin Designator/Name:  Old Designator=R3-2 Old Name=2 New Designator =1 New Name=1
+Change Pin Designator/Name:  Old Designator=R6-1 Old Name=1 New Designator =2 New Name=2
+Change Pin Designator/Name:  Old Designator=R9-1 Old Name=1 New Designator =2 New Name=2
+Change Pin Designator/Name:  Old Designator=R9-2 Old Name=2 New Designator =1 New Name=1
+Change Pin Designator/Name:  Old Designator=U1-7 Old Name=D_7 New Designator =S_1 New Name=1
+Change Pin Designator/Name:  Old Designator=U2-1 Old Name=NC New Designator =VSS New Name=4
+Change Pin Designator/Name:  Old Designator=U6-2 Old Name=-INA New Designator =V- New Name=4
+Change Pin Designator/Name:  Old Designator=U6-4 Old Name=V- New Designator =-INA New Name=2
+Change Pin Designator/Name:  Old Designator=U7-1 Old Name=OUT_A New Designator =V- New Name=11
