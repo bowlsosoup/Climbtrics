@@ -1,0 +1,4 @@
+Removed Pin From Net: NetName=GND Pin=J2-1
+Removed Pin From Net: NetName=3V3 Pin=J2-2
+Removed Pin From Net: NetName=36C Pin=J2-4
+Removed Member From Class: ClassName=ESP32-updated Member=J2

@@ -1,0 +1,39 @@
+Added Component: Designator=J2(CON4_1X4_TU_HTS_SAI)
+Add component (AddParameter): Name = "Copyright"; Value = "Copyright (C) 2025 Ultra Librarian. All rights reserved."; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Name"; Value = "Samtec Inc"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Part_Number"; Value = "TS-104-T-A"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "RefDes"; Value = "RefDes"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Type"; Value = "Type"; VariantName = "[No Variations]"
+Added Component: Designator=J3(CONN_PRPC002SAAN-RC_SUL)
+Add component (AddParameter): Name = "Copyright"; Value = "Copyright (C) 2025 Ultra Librarian. All rights reserved."; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Name"; Value = "Sullins"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Part_Number"; Value = "PRPC002SAAN-RC"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "RefDes"; Value = "RefDes"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Type"; Value = "Type"; VariantName = "[No Variations]"
+Added Component: Designator=J4(CONN_PRPC002SAAN-RC_SUL)
+Add component (AddParameter): Name = "Copyright"; Value = "Copyright (C) 2025 Ultra Librarian. All rights reserved."; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Name"; Value = "Sullins"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Part_Number"; Value = "PRPC002SAAN-RC"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "RefDes"; Value = "RefDes"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Type"; Value = "Type"; VariantName = "[No Variations]"
+Added Component: Designator=J5(CONN_PRPC002SAAN-RC_SUL)
+Add component (AddParameter): Name = "Copyright"; Value = "Copyright (C) 2025 Ultra Librarian. All rights reserved."; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Name"; Value = "Sullins"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Part_Number"; Value = "PRPC002SAAN-RC"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "RefDes"; Value = "RefDes"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Type"; Value = "Type"; VariantName = "[No Variations]"
+Added Pin To Net: NetName=GND Pin=J2-1
+Added Pin To Net: NetName=3V3 Pin=J2-2
+Added Pin To Net: NetName=36C Pin=J2-4
+Added Pin To Net: NetName=INT2 Pin=J3-1
+Added Pin To Net: NetName=INT1 Pin=J3-2
+Added Pin To Net: NetName=SDA_3V Pin=J4-1
+Added Pin To Net: NetName=SCL_3V Pin=J4-2
+Added Pin To Net: NetName=CS_3V Pin=J5-1
+Added Pin To Net: NetName=SDO Pin=J5-2
+Added Member To Class: ClassName=Designator Member=Component C3 C0603C105K4RACTU
+Added Member To Class: ClassName=ESP32-updated Member=Component J2 TS-104-T-A
+Added Member To Class: ClassName=ESP32-updated Member=Component J3 PRPC002SAAN-RC
+Added Member To Class: ClassName=ESP32-updated Member=Component J4 PRPC002SAAN-RC
+Added Member To Class: ClassName=ESP32-updated Member=Component J5 PRPC002SAAN-RC
+Added Member To Class: ClassName=emg_1 Member=Component R10 10K

@@ -1,0 +1,3 @@
+Added Component: Designator=*(PCBComponent_1)
+Added Pin To Net: NetName=Vref Pin=*-1
+Added Member To Class: ClassName=emg_1 Member=Component * Connector
