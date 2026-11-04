@@ -1,0 +1,19 @@
+----------------------------------------------------------------------------------------------------------------------------------
+NCDrill File Report For: PCB_ESP32.PcbDoc   11/3/2026  7:49:46 PM
+----------------------------------------------------------------------------------------------------------------------------------
+
+Layer Pair : Top Copper to Bottom Copper
+ASCII Plated RoundHoles File : PCB_ESP32-Plated.TXT
+
+Tool       Hole Size               Hole Tolerance               Hole Type       Hole Count   Plated         Tool Travel
+----------------------------------------------------------------------------------------------------------------------------------
+T1      12mil (0.305mm)                                           Round             39        PTH        9.55inch (242.63mm)
+T2      20mil (0.508mm)                                           Round             20        PTH        6.65inch (168.80mm)
+T3      28mil (0.711mm)                                           Round             1         PTH        0.00inch (0.00mm)
+T4      30mil (0.762mm)                                           Round             3         PTH        0.20inch (5.08mm)
+T5      39mil (0.991mm)                                           Round             10        PTH        3.64inch (92.54mm)
+T6      210mil (5.334mm)                                          Round             3         PTH        2.06inch (52.22mm)
+----------------------------------------------------------------------------------------------------------------------------------
+Totals                                                                              76
+
+Total Processing Time (hh:mm:ss) : 00:00:00

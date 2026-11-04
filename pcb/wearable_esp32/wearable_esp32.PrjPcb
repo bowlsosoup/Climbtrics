@@ -50,6 +50,40 @@ PrefsVaultGUID=
 PrefsRevisionGUID=
 
 [Document1]
+DocumentPath=..\components\WearableESP32\RC0603FR_073K3L (1)\RC0603FR-073K3L\RESC1607X60N.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=WEHDPQFQ
+
+[Document2]
+DocumentPath=..\components\WearableESP32\RC0603FR_073K3L (1)\RC0603FR-073K3L\RC0603FR-073K3L.SchLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=VJHGMCAI
+
+[Document3]
 DocumentPath=..\components\WearableESP32\S2B_PH_SM4_TB\S2B-PH-SM4-TB\S2B-PH-SM4-TB.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -66,7 +100,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=EYZHCXKT
 
-[Document2]
+[Document4]
 DocumentPath=..\components\WearableESP32\S2B_PH_SM4_TB\S2B-PH-SM4-TB\JST_S2B-PH-SM4-TB.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -83,7 +117,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=KWBIUWWF
 
-[Document3]
+[Document5]
 DocumentPath=..\components\WearableESP32\AD8619ARUZ_REEL\AD8619ARUZ-REEL\SOP65P640X120-14N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -100,7 +134,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=NJAPLNHX
 
-[Document4]
+[Document6]
 DocumentPath=..\components\WearableESP32\AD8619ARUZ_REEL\AD8619ARUZ-REEL\AD8619ARUZ-REEL.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -117,7 +151,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LSAZWJVI
 
-[Document5]
+[Document7]
 DocumentPath=..\components\WearableESP32\TLV75525PDBVR\Altium\TLV75525PDBVR\TLV75525PDBVR.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -134,7 +168,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=KVWAPDQJ
 
-[Document6]
+[Document8]
 DocumentPath=..\components\WearableESP32\TLV75525PDBVR\Altium\TLV75525PDBVR\TLV75525PDBVR.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -151,7 +185,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=KOPNTNJH
 
-[Document7]
+[Document9]
 DocumentPath=Power.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -168,7 +202,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=VJZXQBKF
 
-[Document8]
+[Document10]
 DocumentPath=PCB_ESP32.PcbDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -185,7 +219,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CHBKUHSU
 
-[Document9]
+[Document11]
 DocumentPath=PogoFemale-3Pin.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -202,7 +236,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RFIHUEUM
 
-[Document10]
+[Document12]
 DocumentPath=PogoFemale-3Pin.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -219,7 +253,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LBGEKIQD
 
-[Document11]
+[Document13]
 DocumentPath=..\components\WearableESP32\esp32-c3-xiao\113991054\113991054.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -236,7 +270,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RSRBZMBP
 
-[Document12]
+[Document14]
 DocumentPath=..\components\WearableESP32\esp32-c3-xiao\113991054\MODULE_113991054.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -253,7 +287,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RDGWQNPN
 
-[Document13]
+[Document15]
 DocumentPath=..\components\WearableESP32\TC33X_2_103E\Altium\TC33X-2-103E\TC33X-2-103E.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -270,7 +304,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=PGIPELKX
 
-[Document14]
+[Document16]
 DocumentPath=..\components\WearableESP32\TC33X_2_103E\Altium\TC33X-2-103E\TC33X-2-103E.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -287,7 +321,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document15]
+[Document17]
 DocumentPath=emg_updated.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -304,7 +338,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=JOWRLQIB
 
-[Document16]
+[Document18]
 DocumentPath=..\components\WearableESP32\AD8617ARMZ_REEL\Altium\AD8617ARMZ-REEL\AD8617ARMZ-REEL.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -321,7 +355,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=PBLXGWCB
 
-[Document17]
+[Document19]
 DocumentPath=..\components\WearableESP32\AD8617ARMZ_REEL\Altium\AD8617ARMZ-REEL\AD8617ARMZ-REEL.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -338,7 +372,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RTPYGYZB
 
-[Document18]
+[Document20]
 DocumentPath=..\components\WearableESP32\AD8236ARMZ_R7\Altium\AD8236ARMZ-R7\AD8236ARMZ-R7.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -355,7 +389,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=WRBVLINN
 
-[Document19]
+[Document21]
 DocumentPath=..\components\WearableESP32\AD8236ARMZ_R7\Altium\AD8236ARMZ-R7\AD8236ARMZ-R7.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -372,7 +406,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=HXDULUDO
 
-[Document20]
+[Document22]
 DocumentPath=ESP32-updated.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -389,7 +423,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=REKEBMAG
 
-[Document21]
+[Document23]
 DocumentPath=..\components\WearableESP32\PRPC002SAAN_RC\Altium\PRPC002SAAN-RC\PRPC002SAAN-RC.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -406,7 +440,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=FVFVWRBA
 
-[Document22]
+[Document24]
 DocumentPath=..\components\WearableESP32\PRPC002SAAN_RC\Altium\PRPC002SAAN-RC\PRPC002SAAN-RC.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -423,7 +457,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=NLLKISVJ
 
-[Document23]
+[Document25]
 DocumentPath=ES5S001JF1R5500.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -440,7 +474,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LWGNTNXE
 
-[Document24]
+[Document26]
 DocumentPath=ES5S001JF1R5500.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -457,7 +491,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=KMNKRJRI
 
-[Document25]
+[Document27]
 DocumentPath=..\components\WearableESP32\ERJ_2GE0R00X\Altium\ERJ-2GE0R00X\ERJ-2GE0R00X.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -474,7 +508,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RLQFSGYF
 
-[Document26]
+[Document28]
 DocumentPath=..\components\WearableESP32\ERJ_2GE0R00X\Altium\ERJ-2GE0R00X\ERJ-2GE0R00X.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -491,7 +525,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document27]
+[Document29]
 DocumentPath=..\components\WearableESP32\BAS16J_135\Altium\BAS16J-135\BAS16J,135.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -508,7 +542,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=YKUWSBIT
 
-[Document28]
+[Document30]
 DocumentPath=..\components\WearableESP32\BAS16J_135\Altium\BAS16J-135\BAS16J,135.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -525,7 +559,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document29]
+[Document31]
 DocumentPath=..\components\WearableESP32\CC0402JRNPO9BN101\Altium\CC0402JRNPO9BN101\CC0402JRNPO9BN101.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -542,7 +576,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=IULKHDHA
 
-[Document30]
+[Document32]
 DocumentPath=..\components\WearableESP32\CC0402JRNPO9BN101\Altium\CC0402JRNPO9BN101\CC0402JRNPO9BN101.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -559,7 +593,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document31]
+[Document33]
 DocumentPath=..\components\WearableESP32\CSD16406Q3\CSD16406Q3.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -576,7 +610,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CACRACGI
 
-[Document32]
+[Document34]
 DocumentPath=..\components\WearableESP32\CSD16406Q3\TRANS_CSD16406Q3.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -593,7 +627,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CYPJEKWR
 
-[Document33]
+[Document35]
 DocumentPath=..\components\WearableESP32\BQ29700DSER\BQ29700DSER\BQ29700DSER.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -610,7 +644,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=FTOMJDCB
 
-[Document34]
+[Document36]
 DocumentPath=..\components\WearableESP32\BQ29700DSER\BQ29700DSER\SON50P150X150X80-6N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -626,6 +660,74 @@ ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=NHOVECXC
+
+[Document37]
+DocumentPath=..\components\WearableESP32\ES5S001JFAR5500\Altium\ES5S001JFAR5500\ES5S001JFAR5500.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=JTKFYQJV
+
+[Document38]
+DocumentPath=..\components\WearableESP32\ES5S001JFAR5500\Altium\ES5S001JFAR5500\ES5S001JFAR5500.SchLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=FWQDBKQR
+
+[Document39]
+DocumentPath=..\components\WearableESP32\RC0603JR_070RL\Altium\RC0603JR-070RL\RC0603JR-070RL.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=FHOLGUCE
+
+[Document40]
+DocumentPath=..\components\WearableESP32\RC0603JR_070RL\Altium\RC0603JR-070RL\RC0603JR-070RL.SchLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=
 
 [GeneratedDocument1]
 DocumentPath=Project Outputs for wearable_esp32\Design Rule Check - PCB_ESP32.html

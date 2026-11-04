@@ -1,0 +1,20 @@
+----------------------------------------------------------------------------------------------------------------------------------
+NCDrill File Report For: PCB_v2.PcbDoc   11/3/2026  7:55:42 PM
+----------------------------------------------------------------------------------------------------------------------------------
+
+Layer Pair : Top Layer to Bottom Layer
+ASCII Plated RoundHoles File : PCB_v2-RoundHoles-Plated.TXT
+ASCII Non-Plated RoundHoles File : PCB_v2-RoundHoles-NonPlated.TXT
+ASCII Plated SlotHoles File : PCB_v2-SlotHoles-Plated.TXT
+
+Tool       Hole Size               Hole Tolerance               Hole Type       Hole Count   Plated         Tool Travel
+----------------------------------------------------------------------------------------------------------------------------------
+T1      8mil (0.203mm)                                            Round             2         PTH        0.03inch (0.80mm)
+T2      12mil (0.3mm)                                             Round             33        PTH        13.84inch (351.65mm)
+T3      24mil (0.61mm)                                            Slot              4         PTH        1.37inch (34.84mm)
+T4      30mil (0.762mm)                                           Round             15        PTH        9.85inch (250.13mm)
+T5      134mil (3.4mm)                                            Round             4         NPTH       8.01inch (203.52mm)
+----------------------------------------------------------------------------------------------------------------------------------
+Totals                                                                              58
+
+Total Processing Time (hh:mm:ss) : 00:00:00
