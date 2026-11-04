@@ -1,4 +1,0 @@
-Removed Pin From Net: NetName=SDO Pin=J3-2
-Removed Pin From Net: NetName=INT2 Pin=J3-4
-Added Pin To Net: NetName=INT2 Pin=J3-2
-Added Pin To Net: NetName=SDO Pin=J3-4

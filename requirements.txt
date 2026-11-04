@@ -1,0 +1,4 @@
+opencv-python
+numpy
+mediapipe
+rpi_hardware_pwm
