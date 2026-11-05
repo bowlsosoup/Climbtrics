@@ -23,7 +23,7 @@ from rpi_hardware_pwm import HardwarePWM
 
 PWM_CHIP = 0               # <-- put YOUR working chip number here (0 or 1 on your Pi)
 PAN_CH, TILT_CH = 0, 1     # channel 0 -> GPIO12, channel 1 -> GPIO13
-PERIOD_US = 20000          # 50 Hz
+PERIOD_US = 15000          # 67 Hz
 CENTER_US = 1500
 PAN_CENTER_US = 1150       # <-- put YOUR calibrated values here (from calibrate.py)
 TILT_CENTER_US = 1560

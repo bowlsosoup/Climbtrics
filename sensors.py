@@ -20,7 +20,7 @@ DEVICE_NAMES = list(DEVICE_LOCATIONS)
 SENSOR_TYPES = {1: "SEMG", 2: "IMU"}
 
 MAX_SENSOR_AGE = 0.5
-HISTORY_LENGTH = 1200
+HISTORY_LENGTH = 12000
 
 LOG_FILE = f"wearable_data/climbtrics_{datetime.now():%Y%m%d_%H%M%S}.csv"
 
