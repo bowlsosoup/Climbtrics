@@ -18,17 +18,17 @@ from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS
 
 BT_PORTS = {
     "climbtrics-imu-1": "/dev/rfcomm0",
-    "climbtrics-imu-2": "/dev/rfcomm1",
-    "climbtrics-imu-3": "/dev/rfcomm2",
-    "climbtrics-imu-4": "/dev/rfcomm3",
-    "climbtrics-imu-5": "/dev/rfcomm4",
+    #"climbtrics-imu-2": "/dev/rfcomm1",
+    #"climbtrics-imu-3": "/dev/rfcomm2",
+    #"climbtrics-imu-4": "/dev/rfcomm3",
+    #"climbtrics-imu-5": "/dev/rfcomm4",
 }
 
 DEVICE = list(BT_PORTS.keys())[0]
 
 WINDOW_SECONDS = 10
 UPDATE_INTERVAL_MS = 50
-RMS_WINDOW_SECONDS = 0.25
+RMS_WINDOW_SECONDS = 0.1
 
 MAX_IMU_SAMPLES = 3000
 MAX_EMG_SAMPLES = 20000

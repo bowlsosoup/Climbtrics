@@ -232,6 +232,9 @@ def run():
             # ====================================================
 
             emg_rms = {
+                "left_forearm": get_emg_rms(
+                    "climbtrics-imu-1", frame_time
+                ),
                 "left_calf": get_emg_rms(
                     "climbtrics-imu-3", frame_time
                 ),
