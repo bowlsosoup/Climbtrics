@@ -8,6 +8,12 @@ import numpy as np
 ELBOW_THRESHOLD = 90
 ELBOW_DURATION = 3.0
 
+ARM_REACH_DURATION = 3.0
+ACTIVE_DURATION = 3.0
+
+HIP_KNEE_MARGIN = 30.0
+WEIGHT_OFF_DURATION = 5.0
+
 EMG_DIFFERENCE_THRESHOLD = 0.30  # 30%
 LEG_DOMINANCE_DURATION = 5.0     # seconds
 EMG_MIN_RMS = 0.0                # Adjust after sensor calibration
@@ -36,7 +42,7 @@ def calculate_angle(a, b, c):
     cosine = np.dot(ba, bc) / denominator
     return float(np.degrees(np.arccos(np.clip(cosine, -1, 1))))
 
-
+# determine whether arm is up or down
 def arm_direction(elbow, wrist):
     dx = wrist[0] - elbow[0]
     dy = wrist[1] - elbow[1]
@@ -48,6 +54,19 @@ def arm_direction(elbow, wrist):
     else:
         return "DOWN"
 
+# determine whether arm is reaching
+def arm_reach(shoulder, elbow, wrist):
+    if (shoulder[1] > elbow[1] and elbow[1] > wrist[1]):
+        return "REACHING"
+    else:
+        return "NO REACH" 
+
+# determine if hip is within margin of knee
+def hip_knee_pos(hip, knee):
+    if (abs(hip[0] - knee[0]) > HIP_KNEE_MARGIN):
+        return "NO SUPPORT"
+    else:
+        return "SUPPORT"
 
 # ============================================================
 # CONDITION DETECTOR
@@ -62,6 +81,18 @@ class ConditionDetector:
         self.last_left_arm = None
         self.last_right_arm = None
 
+        self.left_arm_reach_start = None
+        self.right_arm_reach_start = None
+
+        self.last_left_arm_state = None
+        self.last_right_arm_state = None
+
+        self.last_left_leg_state = None
+        self.last_right_leg_state = None
+
+        self.left_leg_weight_start = None
+        self.right_leg_weight_start = None
+
         self.dominant_leg = None
         self.dominant_start = None
 
@@ -70,6 +101,9 @@ class ConditionDetector:
 
         self.left_arm_emg_start = None
         self.left_calf_emg_start = None
+
+        self.left_arm_active_start = None
+        self.right_arm_active_start = None
 
         self.left_arm_activation = "UNKNOWN"
         self.left_calf_activation = "UNKNOWN"
@@ -80,23 +114,17 @@ class ConditionDetector:
     # EXTEND ARMS CONDITION
     # --------------------------------------------------------
 
-    def check_extend_arms(self, points, now, results):
-        if points is None:
-            self.left_bent_start = None
-            self.right_bent_start = None
-            self.last_left_arm = None
-            self.last_right_arm = None
-            return
-
-        left_arm = arm_direction(points[13], points[15])
-        right_arm = arm_direction(points[14], points[16])
+    def check_extend_arms(self, left_arm_struct, right_arm_struct, now, results):
+        
+        left_arm = arm_direction(left_arm_struct["elbow"], left_arm_struct["wrist"])
+        right_arm = arm_direction(right_arm_struct["elbow"], right_arm_struct["elbow"])
 
         left_angle = calculate_angle(
-            points[11], points[13], points[15]
+            left_arm_struct["shoulder"], left_arm_struct["elbow"], left_arm_struct["wrist"]
         )
 
         right_angle = calculate_angle(
-            points[12], points[14], points[16]
+            right_arm_struct["shoulder"], right_arm_struct["elbow"], right_arm_struct["wrist"]
         )
 
         results["left_arm"] = left_arm
@@ -104,6 +132,7 @@ class ConditionDetector:
         results["left_elbow"] = left_angle
         results["right_elbow"] = right_angle
 
+        # Print left or right arm up or down
         if (
             left_arm != self.last_left_arm
             or right_arm != self.last_right_arm
@@ -207,8 +236,14 @@ class ConditionDetector:
         if left_arm_emg is not None:
             self.left_arm_emg_start = now
             if left_arm_emg > (self.arm_emg_max * ARM_EMG_THRESHOLD):
+                # check if previously unactive and now set to active
+                if (self.left_arm_activation == "FALSE"):
+                    self.left_arm_active_start = now
                 self.left_arm_activation = "TRUE"
             else:
+                # check if previously active and now set to unactive
+                if (self.left_arm_activation == "FALSE"):
+                    self.left_arm_active_start = None
                 self.left_arm_activation = "FALSE"
         elif self.left_arm_emg_start is not None:
             if now - self.left_arm_emg_start >= SEMG_UNKNOWN_DURATION:
@@ -230,6 +265,149 @@ class ConditionDetector:
 
         results["left_calf_activation"] = self.left_calf_activation
 
+    # --------------------------------------------------------
+    # CANNOT REACH HOLD CONDITION
+    # --------------------------------------------------------
+
+    def check_cannot_reach(self, left_arm_struct, right_arm_struct, now, results):
+
+        left_arm_state = arm_reach(left_arm_struct["shoulder"], left_arm_struct["elbow"], left_arm_struct["wrist"])
+        right_arm_state = arm_reach(right_arm_struct["shoulder"], right_arm_struct["elbow"], right_arm_struct["wrist"])
+        
+        results["left_arm_state"] = left_arm_state
+        results["right_arm_state"] = right_arm_state
+        
+        if (left_arm_state != self.last_left_arm_state or right_arm_state != self.last_right_arm_state):
+            print(f"Left arm state: {left_arm_state} | Right arm state: {right_arm_state}")
+            self.last_left_arm_state = left_arm_state
+            self.last_right_arm_state = right_arm_state
+
+        # left reach timer
+        if (left_arm_state != "NO REACH"):
+            if self.left_arm_reach_start is None:
+                self.left_arm_reach_start = now
+        else:
+            self.left_arm_reach_start = None
+
+        # right reach timer
+        if (right_arm_state != "NO REACH"):
+            if self.right_arm_reach_start is None:
+                self.right_arm_reach_start = now
+        else:
+            self.right_arm_reach_start = None
+        
+        left_reach_warning = (
+            self.left_arm_reach_start is not None 
+            and now - self.left_arm_reach_start >= ARM_REACH_DURATION
+        )
+
+        left_active_warning = (
+            self.left_arm_active_start is not None
+            and now - self.left_arm_active_start >= ACTIVE_DURATION
+        )
+
+        right_reach_warning = (
+            self.right_arm_reach_start is not None 
+            and now - self.right_arm_reach_start >= ARM_REACH_DURATION
+        )
+
+        right_active_warning = (
+            self.right_arm_active_start is not None
+            and now - self.right_arm_active_start >= ACTIVE_DURATION
+        )
+
+        left_warning = left_reach_warning and left_active_warning
+        right_warning = right_reach_warning and right_active_warning
+
+        # right, left, individual is different from both
+        if left_warning and not right_warning:
+            results["active_conditions"].append({
+                "id": "Drop right knee",
+                "message": "DROP RIGHT KNEE"
+            })
+        elif right_warning and not left_warning:
+            results["active_conditions"].append({
+                "id": "Drop left knee",
+                "message": "DROP LEFT KNEE"
+            })
+
+    # --------------------------------------------------------
+    # SHIFT HIPS OVER LEG CONDITION
+    # --------------------------------------------------------
+    
+    def check_shift_weight(self, left_leg_struct, right_leg_struct, now, results):
+
+        left_leg_state = hip_knee_pos(left_leg_struct["hip"], left_leg_struct["knee"])
+        right_leg_state = hip_knee_pos(right_leg_struct["hip"], right_leg_struct["knee"])
+
+        results["left_leg_state"] = left_leg_state
+        results["right_leg_state"] = right_leg_state
+        
+        if(left_leg_state != self.last_left_leg_state or right_leg_state != self.last_right_leg_state):
+            print(f"Left leg state: {left_leg_state} | Right leg state: {right_leg_state}")
+            self.last_left_leg_state = left_leg_state
+            self.last_right_leg_state = right_leg_state
+
+        # left leg reach timer
+        if (left_leg_state != "SUPPORT"):
+            if self.left_leg_weight_start is None:
+                self.left_leg_weight_start = now
+        else:
+            self.left_leg_weight_start = None
+
+        # right leg reach timer
+        if (right_leg_state != "SUPPORT"):
+            if self.right_leg_weight_start is None:
+                self.right_leg_weight_start = now
+        else:
+            self.right_leg_weight_start = None
+
+        left_shift_warning = (
+            self.left_leg_weight_start is not None
+            and now - self.left_leg_weight_start >= WEIGHT_OFF_DURATION
+        )
+
+        left_active_flag = (
+            self.dominant_leg == "LEFT"
+            and now - self.dominant_start >= WEIGHT_OFF_DURATION
+        )
+
+        right_shift_warning = (
+            self.right_leg_weight_start is not None
+            and now - self.right_leg_weight_start >= WEIGHT_OFF_DURATION
+        )
+
+        right_active_flag = (
+            self.dominant_leg == "RIGHT"
+            and now - self.dominant_start >= WEIGHT_OFF_DURATION
+        )
+
+        if (left_shift_warning and left_active_flag):
+            results["active_conditions"].append({
+                "id": "Shift weight left",
+                "message": "SHIFT WEIGHT LEFT"
+            })
+        elif (right_shift_warning and right_active_flag):
+            results["active_conditions"].append({
+                "id": "Shift weight right",
+                "message": "SHIFT WEIGHT RIGHT"
+            })
+
+    def set_arm_points(self, left_arm_struct, right_arm_struct, points):
+        left_arm_struct["shoulder"] = points[11]
+        left_arm_struct["elbow"] = points[13]
+        left_arm_struct["wrist"] = points[15]
+
+        right_arm_struct["shoulder"] = points[12]
+        right_arm_struct["elbow"] = points[14]
+        right_arm_struct["wrist"] = points[16]
+
+    def set_leg_points(self, left_leg_struct, right_leg_struct, points):
+        left_leg_struct["hip"] = points[23]
+        left_leg_struct["knee"] = points[25]
+        
+        right_leg_struct["hip"] = points[24]
+        right_leg_struct["knee"] = points[26]
 
     # --------------------------------------------------------
     # CHECK ALL CONDITIONS
@@ -240,16 +418,42 @@ class ConditionDetector:
         results = {
             "active_conditions": [],
             "left_arm": None,
+            "left_arm_state": None,
             "right_arm": None,
+            "right_arm_state": None,
             "left_elbow": None,
             "right_elbow": None,
             "dominant_leg": "UNKNOWN",
+            "left_leg_state": None,
+            "right_leg_state": None,
             "left_arm_activation": "UNKNOWN",
             "right_arm_activation": "UNKNOWN",
             "left_calf_activation": "UNKNOWN",
             "right_calf_activation": "UNKNOWN",
             "emg_rms": emg_rms,
-            "wearables_available": len(sensor_snapshot),
+            "wearables_available": len(sensor_snapshot)
+        }
+
+        left_arm_struct = {
+            "shoulder": None,
+            "elbow": None,
+            "wrist": None
+        }
+
+        left_leg_struct = {
+            "hip": None,
+            "knee": None
+        }
+
+        right_arm_struct = {
+            "shoulder": None,
+            "elbow": None,
+            "wrist": None
+        }
+
+        right_leg_struct = {
+            "hip": None,
+            "knee": None
         }
 
         # set semg bounds
@@ -268,12 +472,36 @@ class ConditionDetector:
             elif self.calf_emg_max < left_calf_emg:
                 self.calf_emg_max = left_calf_emg
 
-        # Camera-based condition
-        self.check_extend_arms(points, now, results)
-
         # sEMG-based condition
         self.check_dominant_leg(emg_rms, now, results)
         self.check_activation(emg_rms, now, results)
+
+        # Camera-based condition
+        if points is None:
+            self.left_bent_start = None
+            self.right_bent_start = None
+            # tpose, up, or down
+            self.last_left_arm = None
+            self.last_right_arm = None
+            self.left_arm_reach_start = None
+            self.right_arm_reach_start = None
+            # reaching or not reaching
+            self.last_left_arm_state = None
+            self.last_right_arm_state = None
+
+            self.last_left_leg = None
+            self.last_right_leg = None
+            self.left_leg_weight_start = None
+            self.right_leg_weight_start = None
+        else:
+            self.set_arm_points(left_arm_struct, right_arm_struct, points)
+            self.check_extend_arms(left_arm_struct, right_arm_struct, now, results)
+            self.set_leg_points(left_leg_struct, right_leg_struct, points)
+            # requires both sEMG and Camera
+            self.check_cannot_reach(left_arm_struct, right_arm_struct, now, results)
+            self.check_shift_weight(left_leg_struct, right_leg_struct, now, results)
+
+        # Camera & sEMG Conditions
 
         # Future IMU-based conditions can access sensor_snapshot:
         # waist_gyro = sensor_snapshot.get(

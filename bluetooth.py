@@ -178,8 +178,8 @@ def run_bluetooth(stop_event, device_ports):
             worker.start()
             workers.append(worker)
 
-        while not stop_event.wait(REPORT_PERIOD):
-            print_metrics()
+        #while not stop_event.wait(REPORT_PERIOD):
+            #print_metrics()
 
     except Exception as exc:
         print(f"Bluetooth Classic receiver error: {exc}", flush=True)
@@ -188,7 +188,7 @@ def run_bluetooth(stop_event, device_ports):
         for worker in workers:
             worker.join()
 
-        print_metrics()
+        #print_metrics()
         close_log()
 
         print("Bluetooth Classic receiver stopped", flush=True)
