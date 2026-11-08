@@ -21,8 +21,17 @@ from sensors import (
 #     track_point
 # )
 
+# from pose import landmarks_to_points, draw_pose, track_point
+# from pose_mx_backend import create_pose_landmarker, detect_pose
+
 from pose import landmarks_to_points, draw_pose, track_point
-from pose_mx_backend import create_pose_landmarker, detect_pose
+
+if os.environ.get("POSE_BACKEND", "mx") == "cpu":
+    from pose import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
+else:
+    from pose_mx_backend import create_pose_landmarker, detect_pose   # chip backend
+
+    
 from conditions import ConditionDetector, draw_conditions
 from fusion import fuse_pose
 

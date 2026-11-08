@@ -52,27 +52,6 @@ def split_outputs(arrs):
     return lm, flag, hm
 
 
-def decode_heatmap(hm, k=3):
-    """
-    hm (64,64,39) logits -> (33,2) joint positions in crop px.
-    Global argmax per channel, then a sigmoid-weighted mean in a (2k+1)^2 window.
-    Assumes channel i is landmark i (verify: the CPU heatmap should match CPU regression).
-    """
-    hh, ww, _ = hm.shape
-    out = np.zeros((33, 2), np.float32)
-    for i in range(33):
-        ch = hm[:, :, i]
-        r, c = np.unravel_index(int(ch.argmax()), ch.shape)
-        r0, r1 = max(r - k, 0), min(r + k + 1, hh)
-        c0, c1 = max(c - k, 0), min(c + k + 1, ww)
-        w = sigmoid(ch[r0:r1, c0:c1])
-        ys, xs = np.mgrid[r0:r1, c0:c1]
-        s = float(w.sum()) + 1e-9
-        out[i, 0] = float(((xs + 0.5) * w).sum()) / s * (256.0 / ww)
-        out[i, 1] = float(((ys + 0.5) * w).sum()) / s * (256.0 / hh)
-    return out
-
-
 def analyze(cpu, mx, visible=None):
     """
     cpu, mx: (T, 33, 2) landmark positions in crop pixels (0..256).
@@ -239,11 +218,16 @@ def main():
                                     or "none"))
 
     # ---- heatmap decode: does the chip's convolutional branch survive better? ----
+    from pose_mx_backend import decode_heatmap          # same decoder the backend uses
     hm_ok = all(x[2] is not None for x in cpu_ok) and all(x[2] is not None for x in mx_ok)
     mx_hm_xy = None
     if hm_ok:
-        cpu_hm_xy = np.array([decode_heatmap(x[2]) for x in cpu_ok])
-        mx_hm_xy = np.array([decode_heatmap(x[2]) for x in mx_ok])
+        cpu_dec = [decode_heatmap(x[2]) for x in cpu_ok]
+        mx_dec = [decode_heatmap(x[2]) for x in mx_ok]
+        cpu_hm_all = np.array([d[0] for d in cpu_dec])          # (T, 39, 2)
+        mx_hm_all = np.array([d[0] for d in mx_dec])
+        mx_conf = np.mean([d[1] for d in mx_dec], axis=0)       # (39,) peak probability
+        cpu_hm_xy, mx_hm_xy = cpu_hm_all[:, :33], mx_hm_all[:, :33]
         ref = cpu_xy.mean(axis=0)                                  # CPU regression = reference
         vis = r["visible"] if r["visible"].any() else np.ones(33, dtype=bool)
         off_cpu_hm = np.linalg.norm(cpu_hm_xy.mean(axis=0) - ref, axis=-1)[vis].mean()
@@ -254,6 +238,13 @@ def main():
               f"(if not, channel order assumption is wrong)")
         print(f"  chip heatmap {off_mx_hm:.2f}px   jitter {jit_mx_hm:.2f}px   "
               f"(chip regression was {vm:.2f}px, jitter {r['jit_mx'].mean():.2f}px)")
+        # points 33/34 set the next crop's centre and rotation, so they matter most
+        aux_ref = np.mean([x[0][33:35, :2] for x in cpu_ok], axis=0)      # CPU regression
+        aux_off = np.linalg.norm(mx_hm_all[:, 33:35].mean(axis=0) - aux_ref, axis=-1)
+        print(f"  ROI points 33/34: chip heatmap offset {aux_off[0]:.1f}px / {aux_off[1]:.1f}px, "
+              f"peak conf {mx_conf[33]:.2f} / {mx_conf[34]:.2f}")
+        print(f"  chip peak conf, visible joints: mean {mx_conf[:33][vis].mean():.2f}, "
+              f"min {mx_conf[:33][vis].min():.2f}   (backend trusts a joint above HEATMAP_MIN_CONF)")
     else:
         print("\nNo heatmap output found; skipping heatmap decode.")
 
@@ -273,8 +264,8 @@ def main():
 
     if hm_ok and off_cpu_hm < 6 and off_mx_hm < 6:
         print("- The chip's HEATMAP branch agrees with the CPU even though its regression does "
-              "not. Decoding joints from the heatmap is a viable fix: tell me and I'll switch "
-              "the backend to it.")
+              "not. pose_mx_backend.py already decodes joints from the heatmap "
+              "(USE_HEATMAP = True), so the app benefits from this.")
 
     last = crops_bgr[min(len(crops_bgr), r["frames"]) - 1].copy()
     draw(last, cpu_xy[-1], (0, 255, 0))      # green = CPU regression

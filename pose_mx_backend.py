@@ -34,7 +34,7 @@ import numpy as np
 from memryx import AsyncAccl
 
 # ---------------- settings ----------------
-DFP = os.environ.get("POSE_DFP", "pose_landmark_lite.dfp")
+DFP = os.environ.get("POSE_DFP", "pose_landmark_full.dfp")
 DET_DFP = os.environ.get("POSE_DET_DFP", "pose_detection.dfp")
 DET_TFLITE = os.environ.get("POSE_DET_TFLITE", "pose_detector.tflite")
 DET_BACKEND = os.environ.get("POSE_DET_BACKEND", "auto").lower()
@@ -44,7 +44,9 @@ ROI_SCALE = 1.25           # crop size relative to the body circle
 SMOOTH_MIN_CUTOFF = 0.15   # One Euro: lower = steadier when still (Hz)
 SMOOTH_BETA = 15.0         # One Euro: higher = less lag when moving fast
 POSE_THRESHOLD = 0.5       # "a person is here" probability
-MISS_LIMIT = 3             # consecutive bad frames before dropping the lock and re-detecting
+MISS_LIMIT = 6             # consecutive bad frames before dropping the lock and re-detecting
+HOLD_FRAMES = 4            # bad frames during which the last good pose is kept on screen
+                           # (rides through brief occlusion instead of blanking); keep < MISS_LIMIT
 LOCAL_MODE = False         # keep False so two AsyncAccl instances can share the chip
                            # through mxa-manager (shared mode)
 WAIT_FOR_RESULT = False    # True: detect_pose waits for THIS frame's result
@@ -55,6 +57,9 @@ USE_HEATMAP = True         # decode joint x,y from the 64x64x39 heatmap output i
                            # chip's coordinate regression (which is inaccurate on the MXA)
 HEATMAP_MIN_CONF = 0.25    # heatmap peak probability needed to trust a joint; weaker joints
                            # fall back to the regression (watch the "fallback" % in the stats)
+HEATMAP_HYST = 0.10        # a joint must reach MIN_CONF + HYST to switch TO the heatmap, and
+                           # must drop below MIN_CONF to switch back (stops flip-flopping
+                           # between the two sources when confidence hovers near the threshold)
 HM_SIZE = 64               # heatmap resolution
 
 DET_SIZE = 224            # detector input size
@@ -445,6 +450,7 @@ class MxPoseLandmarker:
         self._filter = OneEuro(SMOOTH_MIN_CUTOFF, SMOOTH_BETA)   # landmark smoothing
         self._reset_hm_stats()
         self._hm_warned = False
+        self._hm_trust = np.zeros(39, dtype=bool)   # per joint: currently using the heatmap?
         self._misses = 0
         self._result = PoseResult()
         self._result_seq = 0
@@ -508,7 +514,7 @@ class MxPoseLandmarker:
                 roi = roi_from_kps(det[0], det[1], w, h)
                 if roi is not None:
                     self._roi = roi
-                    self._filter.reset()
+                    self._reset_tracking()
                     self._misses = 0
             if self._roi is None:
                 return self._result        # nobody there yet: don't waste a chip frame
@@ -602,7 +608,11 @@ class MxPoseLandmarker:
                         self._hm_warned = True
                 else:
                     hxy, conf = decode_heatmap(hm)
-                    trusted = conf > HEATMAP_MIN_CONF
+                    # hysteresis: switching to the heatmap needs MIN+HYST, staying needs MIN
+                    on_thr = np.where(self._hm_trust, HEATMAP_MIN_CONF,
+                                      HEATMAP_MIN_CONF + HEATMAP_HYST)
+                    trusted = conf > on_thr
+                    self._hm_trust = trusted
                     xy = np.where(trusted[:, None], hxy, xy)    # weak peaks keep regression
                     self._hm_conf_sum += float(conf.mean())
                     self._hm_frames += 1
@@ -630,13 +640,25 @@ class MxPoseLandmarker:
 
         self._miss()
 
+    def _reset_tracking(self):
+        """Forget per-lock state (smoothing history, which joints use the heatmap)."""
+        self._filter.reset()
+        self._hm_trust[:] = False
+
     def _miss(self):
-        """Bad frame: report no pose; after MISS_LIMIT in a row, drop the lock and re-detect."""
+        """
+        Bad frame (pose-present too low, or no usable ROI). The last good pose is held for
+        HOLD_FRAMES frames so brief occlusion doesn't blank the skeleton; after that it
+        reports no pose, and after MISS_LIMIT in a row the lock is dropped and the
+        detector takes over again.
+        """
         self._misses += 1
-        self._result = PoseResult()
+        if self._misses > HOLD_FRAMES:
+            self._result = PoseResult()
         if self._misses >= MISS_LIMIT:
+            self._result = PoseResult()    # no chip frames follow once unlocked: never stay stale
             self._roi = None
-            self._filter.reset()
+            self._reset_tracking()
             self._detector.reset()         # ignore detections from before we lost the climber
 
     def close(self):
