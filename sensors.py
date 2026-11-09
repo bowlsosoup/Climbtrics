@@ -9,10 +9,10 @@ from datetime import datetime
 # ================= CONFIGURATION =================
 
 DEVICE_LOCATIONS = {
-    "climbtrics-imu-1": "left_forearm",
+    "climbtrics-imu-1": "right_calf", # change back to left_forearm when done with shift weight
     "climbtrics-imu-2": "right_forearm",
     "climbtrics-imu-3": "left_calf",
-    "climbtrics-imu-4": "right_calf",
+    # "climbtrics-imu-4": "right_calf",
     "climbtrics-imu-5": "waist",
 }
 
@@ -259,28 +259,55 @@ def get_sensor_snapshot(frame_time):
 
 # ================= EMG PROCESSING =================
 
-def get_emg_rms(device_name, frame_time, window=0.1):
-    """Windowed AC RMS from unsigned raw sEMG ADC readings."""
+# no longer using old camera frame timestamp relative samples to avoid sample loss - might need to change for fusion
+
+
+def get_emg_rms(device_name, frame_time=None, window=0.25):
+    """
+    Calculate sEMG RMS using the same logic as sensor_visualizer.py.
+
+    Selects samples relative to the latest available sEMG sample,
+    rather than relative to the camera frame timestamp.
+
+    Returns:
+        float: RMS in ADC counts
+        None: Not enough data or stale sensor data
+    """
 
     with sensor_lock:
         samples = list(sensor_history[device_name]["SEMG"])
 
-    values = [
-        sample["values"][0]
-        for sample in samples
-        if 0 <= frame_time - sample["sample_monotonic_est"] <= window
-    ]
-
-    if len(values) < 5:
+    if len(samples) < 5:
         return None
 
-    # Remove the DC offset
-    mean = sum(values) / len(values)
+    # Use the most recent sEMG sample as the time reference
+    latest = samples[-1]
+
+    # Check whether Bluetooth data is stale
+    if time.monotonic() - latest["received_monotonic"] > 1.0:
+        return None
+
+    latest_time = latest["sample_monotonic_est"]
+
+    # Same sample selection as the sensor visualizer
+    recent_values = [
+        float(sample["values"][0])
+        for sample in samples
+        if (
+            0 <= latest_time - sample["sample_monotonic_est"] <= window
+        )
+    ]
+
+    if len(recent_values) < 5:
+        return None
+
+    # Remove DC offset
+    mean = sum(recent_values) / len(recent_values)
 
     # Calculate RMS
     rms = (
-        sum((value - mean) ** 2 for value in values)
-        / len(values)
+        sum((value - mean) ** 2 for value in recent_values)
+        / len(recent_values)
     ) ** 0.5
 
     return rms

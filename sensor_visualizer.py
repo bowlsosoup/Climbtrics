@@ -17,9 +17,9 @@ from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS
 # Up to 5 simultaneously.
 
 BT_PORTS = {
-    "climbtrics-imu-1": "/dev/rfcomm0",
+    "climbtrics-imu-1": "/dev/rfcomm1",
     #"climbtrics-imu-2": "/dev/rfcomm1",
-    #"climbtrics-imu-3": "/dev/rfcomm2",
+    # "climbtrics-imu-3": "/dev/rfcomm2",
     #"climbtrics-imu-4": "/dev/rfcomm3",
     #"climbtrics-imu-5": "/dev/rfcomm4",
 }

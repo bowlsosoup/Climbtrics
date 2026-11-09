@@ -66,3 +66,14 @@ deactivate
 1 14:2B:2F:DB:BC:5A
 
 3 94:54:C5:EE:91:C6
+
+
+
+rfcomm0: 94:54:C5:EE:91:12 channel 1 closed [tty-attached]
+rfcomm1: 14:2B:2F:DB:BC:5A channel 1 connected [tty-attached]
+rfcomm2: 94:54:C5:F1:B8:9A channel 1 connected [tty-attached]
+rfcomm3: 94:54:C5:EE:91:C6 channel 1 closed 
+rfcomm4: 14:2B:2F:DB:46:4A channel 1 closed [tty-attached]
+
+sudo rfcomm bind 1 14:2B:2F:DB:BC:5A 1
+sudo rfcomm bind 2 94:54:C5:F1:B8:9A 1

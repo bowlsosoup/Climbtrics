@@ -34,8 +34,8 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # ============================================================
 
 BT_DEVICES = {
-    "climbtrics-imu-1": ("94:54:C5:EE:91:12", 0),
-    "climbtrics-imu-2": ("14:2B:2F:DB:BC:5A", 1),
+    "climbtrics-imu-2": ("94:54:C5:EE:91:12", 0),
+    "climbtrics-imu-1": ("14:2B:2F:DB:BC:5A", 1),
     "climbtrics-imu-3": ("94:54:C5:F1:B8:9A", 2),
     "climbtrics-imu-4": ("94:54:C5:EE:91:C6", 3),
     "climbtrics-imu-5": ("14:2B:2F:DB:46:4A", 4),
@@ -231,15 +231,17 @@ def run():
             # GET EMG FEATURES
             # ====================================================
 
+            # change back once no longer testing shift weight condition
+
             emg_rms = {
-                "left_forearm": get_emg_rms(
-                    "climbtrics-imu-1", frame_time
-                ),
+                # "left_forearm": get_emg_rms(
+                #     "climbtrics-imu-1", frame_time
+                # ),
                 "left_calf": get_emg_rms(
                     "climbtrics-imu-3", frame_time
                 ),
                 "right_calf": get_emg_rms(
-                    "climbtrics-imu-4", frame_time
+                    "climbtrics-imu-1", frame_time
                 )
             }
 

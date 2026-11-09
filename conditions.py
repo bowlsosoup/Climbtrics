@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+from collections import deque
 
 # ============================================================
 # CONDITION SETTINGS
@@ -9,18 +10,29 @@ ELBOW_THRESHOLD = 90
 ELBOW_DURATION = 3.0
 
 ARM_REACH_DURATION = 3.0
-ACTIVE_DURATION = 3.0
+INACTIVE_DURATION = 3.0
 
-HIP_KNEE_MARGIN = 30.0
+HIP_KNEE_MARGIN = 20.0
 WEIGHT_OFF_DURATION = 5.0
 
-EMG_DIFFERENCE_THRESHOLD = 0.30  # 30%
-LEG_DOMINANCE_DURATION = 5.0     # seconds
+EMG_DIFFERENCE_THRESHOLD = 0.20  # 30%
+LEG_DOMINANCE_DURATION = 2.0     # seconds
 EMG_MIN_RMS = 0.0                # Adjust after sensor calibration
 
 ARM_EMG_THRESHOLD = 0.05
 CALF_EMG_THRESHOLD = 0.70
 SEMG_UNKNOWN_DURATION = 1.0
+
+CALF_SUPPORT_EMG_THRESHOLD = 50
+CALF_PUSH_EMG_THRESHOLD = 200
+
+PULL_REPEAT_WINDOW = 10.0
+PULL_REPEAT_THRESHOLD = 4
+
+FOREARM_ON_DURATION = 0.2
+FOREARM_OFF_DURATION = 0.2
+
+PULL_BEFORE_PUSH_DURATION = 0.75  # seconds
 
 # ============================================================
 # HELPERS
@@ -55,8 +67,8 @@ def arm_direction(elbow, wrist):
         return "DOWN"
 
 # determine whether arm is reaching
-def arm_reach(shoulder, elbow, wrist):
-    if (shoulder[1] > elbow[1] and elbow[1] > wrist[1]):
+def arm_reach(shoulder_primary, shoulder_secondary, elbow, wrist):
+    if (shoulder_primary[1] > elbow[1] and elbow[1] > wrist[1] and abs(wrist[0] - shoulder_primary[0]) > abs(wrist[0] - shoulder_secondary[0])):
         return "REACHING"
     else:
         return "NO REACH" 
@@ -102,11 +114,20 @@ class ConditionDetector:
         self.left_arm_emg_start = None
         self.left_calf_emg_start = None
 
-        self.left_arm_active_start = None
-        self.right_arm_active_start = None
+        self.left_arm_inactive_start = None
+        self.right_arm_inactive_start = None
+
+        self.pull_before_push_start = None
 
         self.left_arm_activation = "UNKNOWN"
         self.left_calf_activation = "UNKNOWN"
+
+        # Repeated pulling before pushing
+        self.arm_before_leg_events = deque()
+
+        self.forearm_is_active = False
+        self.forearm_true_since = None
+        self.forearm_false_since = None
 
         self.previous_conditions = set()
 
@@ -117,7 +138,7 @@ class ConditionDetector:
     def check_extend_arms(self, left_arm_struct, right_arm_struct, now, results):
         
         left_arm = arm_direction(left_arm_struct["elbow"], left_arm_struct["wrist"])
-        right_arm = arm_direction(right_arm_struct["elbow"], right_arm_struct["elbow"])
+        right_arm = arm_direction(right_arm_struct["elbow"], right_arm_struct["wrist"])
 
         left_angle = calculate_angle(
             left_arm_struct["shoulder"], left_arm_struct["elbow"], left_arm_struct["wrist"]
@@ -189,6 +210,8 @@ class ConditionDetector:
         left_emg = emg_rms.get("left_calf")
         right_emg = emg_rms.get("right_calf")
 
+        print(f"Left calf RMS: {left_emg}, Right calf RMS: {right_emg}")
+
         current_dominant = None
 
         if left_emg is not None and right_emg is not None:
@@ -236,17 +259,16 @@ class ConditionDetector:
         if left_arm_emg is not None:
             self.left_arm_emg_start = now
             if left_arm_emg > (self.arm_emg_max * ARM_EMG_THRESHOLD):
-                # check if previously unactive and now set to active
-                if (self.left_arm_activation == "FALSE"):
-                    self.left_arm_active_start = now
+                self.left_arm_inactive_start = None
                 self.left_arm_activation = "TRUE"
             else:
-                # check if previously active and now set to unactive
-                if (self.left_arm_activation == "FALSE"):
-                    self.left_arm_active_start = None
+                # check if previously active and now set to inactive
+                if (self.left_arm_activation != "FALSE"):
+                    self.left_arm_inactive_start = now
                 self.left_arm_activation = "FALSE"
         elif self.left_arm_emg_start is not None:
             if now - self.left_arm_emg_start >= SEMG_UNKNOWN_DURATION:
+                self.left_arm_inactive_start = None
                 self.left_arm_activation = "UNKNOWN"
 
         results["left_arm_activation"] = self.left_arm_activation
@@ -255,8 +277,10 @@ class ConditionDetector:
 
         if left_calf_emg is not None:
             self.left_calf_emg_start = now
-            if left_calf_emg > (self.calf_emg_max * CALF_EMG_THRESHOLD):
-                self.left_calf_activation = "TRUE"
+            if left_calf_emg > CALF_PUSH_EMG_THRESHOLD:
+                self.left_calf_activation = "PUSH"
+            elif left_calf_emg > CALF_SUPPORT_EMG_THRESHOLD:
+                self.left_calf_activation = "SUPPORT"
             else:
                 self.left_calf_activation = "FALSE"
         elif self.left_calf_emg_start is not None:
@@ -266,13 +290,67 @@ class ConditionDetector:
         results["left_calf_activation"] = self.left_calf_activation
 
     # --------------------------------------------------------
+    # PULLING WITH ARMS BEFORE PUSHING WITH LEGS
+    # --------------------------------------------------------
+
+    def check_pull_before_push(self, now, results):
+        """
+        Detect sustained forearm activation without calf pushing.
+
+        Uses the existing activation states:
+        - Left arm: TRUE / FALSE / UNKNOWN
+        - Left calf: PUSH / SUPPORT / FALSE / UNKNOWN
+        """
+
+        arm_state = results["left_arm_activation"]
+        calf_state = results["left_calf_activation"]
+
+        # Do not trigger if sensor readings are unavailable
+        if arm_state == "UNKNOWN" or calf_state == "UNKNOWN":
+            self.pull_before_push_start = None
+            results["pull_before_push"] = "UNKNOWN"
+            return
+
+        # Arm is active, but calf is not pushing
+        arm_pulling_without_push = (
+            arm_state == "TRUE"
+            and calf_state in ("FALSE", "SUPPORT")
+        )
+
+        if arm_pulling_without_push:
+
+            # Start timer when condition first occurs
+            if self.pull_before_push_start is None:
+                self.pull_before_push_start = now
+
+            # Check if condition lasts long enough
+            duration = now - self.pull_before_push_start
+
+            if duration >= PULL_BEFORE_PUSH_DURATION:
+                results["pull_before_push"] = "YES"
+
+                results["active_conditions"].append({
+                    "id": "pull_before_push",
+                    "message": "PUSH WITH LEGS, NOT ARMS"
+                })
+
+            else:
+                results["pull_before_push"] = "PENDING"
+
+        else:
+            # Reset when calf pushes or arm relaxes
+            self.pull_before_push_start = None
+            results["pull_before_push"] = "NO"
+
+    # --------------------------------------------------------
     # CANNOT REACH HOLD CONDITION
     # --------------------------------------------------------
 
     def check_cannot_reach(self, left_arm_struct, right_arm_struct, now, results):
 
-        left_arm_state = arm_reach(left_arm_struct["shoulder"], left_arm_struct["elbow"], left_arm_struct["wrist"])
-        right_arm_state = arm_reach(right_arm_struct["shoulder"], right_arm_struct["elbow"], right_arm_struct["wrist"])
+        # check if wrist > elbow > shoulder
+        left_arm_state = arm_reach(left_arm_struct["shoulder"], right_arm_struct["shoulder"], left_arm_struct["elbow"], left_arm_struct["wrist"])
+        right_arm_state = arm_reach(right_arm_struct["shoulder"], left_arm_struct["shoulder"], right_arm_struct["elbow"], right_arm_struct["wrist"])
         
         results["left_arm_state"] = left_arm_state
         results["right_arm_state"] = right_arm_state
@@ -301,9 +379,9 @@ class ConditionDetector:
             and now - self.left_arm_reach_start >= ARM_REACH_DURATION
         )
 
-        left_active_warning = (
-            self.left_arm_active_start is not None
-            and now - self.left_arm_active_start >= ACTIVE_DURATION
+        left_inactive_warning = (
+            self.left_arm_inactive_start is not None
+            and now - self.left_arm_inactive_start >= INACTIVE_DURATION
         )
 
         right_reach_warning = (
@@ -311,24 +389,24 @@ class ConditionDetector:
             and now - self.right_arm_reach_start >= ARM_REACH_DURATION
         )
 
-        right_active_warning = (
-            self.right_arm_active_start is not None
-            and now - self.right_arm_active_start >= ACTIVE_DURATION
+        right_inactive_warning = (
+            self.right_arm_inactive_start is not None
+            and now - self.right_arm_inactive_start >= INACTIVE_DURATION
         )
 
-        left_warning = left_reach_warning and left_active_warning
-        right_warning = right_reach_warning and right_active_warning
+        left_warning = left_reach_warning and left_inactive_warning
+        right_warning = right_reach_warning and right_inactive_warning
 
         # right, left, individual is different from both
         if left_warning and not right_warning:
             results["active_conditions"].append({
                 "id": "Drop right knee",
-                "message": "DROP RIGHT KNEE"
+                "message": "DROP LEFT KNEE"
             })
         elif right_warning and not left_warning:
             results["active_conditions"].append({
                 "id": "Drop left knee",
-                "message": "DROP LEFT KNEE"
+                "message": "DROP RIGHT KNEE"
             })
 
     # --------------------------------------------------------
@@ -393,6 +471,109 @@ class ConditionDetector:
                 "message": "SHIFT WEIGHT RIGHT"
             })
 
+    # --------------------------------------------------------
+    # REPEATED ARM ACTIVATION BEFORE LEG PUSH
+    # --------------------------------------------------------
+
+    def check_repeated_pull_before_push(self, now, results):
+
+        arm_state = results["left_arm_activation"]
+        calf_state = results["left_calf_activation"]
+
+        # Remove activations older than 10 seconds
+        while (
+            self.arm_before_leg_events
+            and now - self.arm_before_leg_events[0] > PULL_REPEAT_WINDOW
+        ):
+            self.arm_before_leg_events.popleft()
+
+        # A leg push resets the sequence
+        if calf_state == "PUSH":
+            self.arm_before_leg_events.clear()
+
+        # Do not count unreliable sensor data
+        if (
+            arm_state not in ("TRUE", "FALSE")
+            or calf_state not in ("PUSH", "SUPPORT", "FALSE")
+        ):
+            self.arm_before_leg_events.clear()
+            self.forearm_true_since = None
+            self.forearm_false_since = None
+
+            # Require a confirmed FALSE before counting again
+            self.forearm_is_active = True
+
+            results["arm_before_leg_count"] = 0
+            return
+
+        # ----------------------------------------------------
+        # FOREARM ACTIVATION
+        # ----------------------------------------------------
+
+        if arm_state == "TRUE":
+
+            self.forearm_false_since = None
+
+            # Only count a new activation, not every frame
+            if not self.forearm_is_active:
+
+                if self.forearm_true_since is None:
+                    self.forearm_true_since = now
+
+                elif (
+                    now - self.forearm_true_since
+                    >= FOREARM_ON_DURATION
+                ):
+                    self.forearm_is_active = True
+                    self.forearm_true_since = None
+
+                    # Count only if the leg is not pushing
+                    if calf_state in ("FALSE", "SUPPORT"):
+                        self.arm_before_leg_events.append(now)
+
+                        print(
+                            "Arm activated before leg push: "
+                            f"{len(self.arm_before_leg_events)} "
+                            f"times in {PULL_REPEAT_WINDOW:g}s"
+                        )
+
+        # ----------------------------------------------------
+        # FOREARM DEACTIVATION
+        # ----------------------------------------------------
+
+        elif arm_state == "FALSE":
+
+            self.forearm_true_since = None
+
+            if self.forearm_is_active:
+
+                if self.forearm_false_since is None:
+                    self.forearm_false_since = now
+
+                elif (
+                    now - self.forearm_false_since
+                    >= FOREARM_OFF_DURATION
+                ):
+                    self.forearm_is_active = False
+                    self.forearm_false_since = None
+
+        # ----------------------------------------------------
+        # CHECK FOR REPEATED PULLING
+        # ----------------------------------------------------
+
+        count = len(self.arm_before_leg_events)
+
+        results["arm_before_leg_count"] = count
+
+        if (
+            count >= PULL_REPEAT_THRESHOLD
+            and calf_state != "PUSH"
+        ):
+            results["active_conditions"].append({
+                "id": "repeated_pull_before_push",
+                "message": "MOVE LEGS FIRST"
+            })
+
     def set_arm_points(self, left_arm_struct, right_arm_struct, points):
         left_arm_struct["shoulder"] = points[11]
         left_arm_struct["elbow"] = points[13]
@@ -426,10 +607,12 @@ class ConditionDetector:
             "dominant_leg": "UNKNOWN",
             "left_leg_state": None,
             "right_leg_state": None,
+            "arm_before_leg_count": 0,
             "left_arm_activation": "UNKNOWN",
             "right_arm_activation": "UNKNOWN",
             "left_calf_activation": "UNKNOWN",
             "right_calf_activation": "UNKNOWN",
+            "pull_before_push": "UNKNOWN",
             "emg_rms": emg_rms,
             "wearables_available": len(sensor_snapshot)
         }
@@ -459,6 +642,7 @@ class ConditionDetector:
         # set semg bounds
         left_arm_emg = emg_rms.get("left_forearm")
         left_calf_emg = emg_rms.get("left_calf")
+        right_calf_emg = emg_rms.get("right_calf")
         if left_arm_emg is not None:
             if self.arm_emg_max is None:
                 self.arm_emg_max = left_arm_emg
@@ -472,9 +656,13 @@ class ConditionDetector:
             elif self.calf_emg_max < left_calf_emg:
                 self.calf_emg_max = left_calf_emg
 
-        # sEMG-based condition
-        self.check_dominant_leg(emg_rms, now, results)
+        # sEMG-based condition (keep check activation first)
         self.check_activation(emg_rms, now, results)
+        self.check_dominant_leg(emg_rms, now, results)
+        self.check_pull_before_push(now, results)
+
+        # New repeated activation condition
+        self.check_repeated_pull_before_push(now, results)
 
         # Camera-based condition
         if points is None:
@@ -542,6 +730,7 @@ def draw_conditions(frame, results):
         (f"Dominant calf: {results['dominant_leg']}", 250),
         (f"Left arm activation: {results['left_arm_activation']}", 280),
         (f"Left calf activation: {results['left_calf_activation']}", 310),
+        (f"Pull before push: {results['pull_before_push']}", 340)
     ]
 
     for text, y in labels:
@@ -558,9 +747,9 @@ def draw_conditions(frame, results):
     # Display all active conditions
     for i, condition in enumerate(results["active_conditions"]):
 
-        y = 305 + i * 32
+        y = 385 + i * 32
 
-        if y > height - 60:
+        if y > height - 20:
             break
 
         cv2.putText(
