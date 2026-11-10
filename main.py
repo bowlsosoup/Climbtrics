@@ -157,8 +157,19 @@ def run():
     cap = None
     landmarker = None
     ble_thread = None
-    pt = PanTilt(kp_pan=15.0, kp_tilt=15.0, deadband=0.10,
-                 max_step=30.0, pan_sign=1, tilt_sign=-1)
+    pt = PanTilt(
+        kp_pan=50,
+        kp_tilt=50,
+        kd_pan=5,
+        kd_tilt=5,
+        deadband=0.15,
+        max_step=150,
+        smooth=0.8,
+        rate_hz=50,
+        pan_sign=1,
+        tilt_sign=-1,
+        derivative_tau=0.8
+    )
 
     start_time = time.monotonic()
     last_seen = start_time
