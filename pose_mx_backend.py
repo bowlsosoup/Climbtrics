@@ -41,8 +41,8 @@ DET_BACKEND = os.environ.get("POSE_DET_BACKEND", "auto").lower()
 
 SIZE = 256                 # landmark model input size
 ROI_SCALE = 1.25           # crop size relative to the body circle
-SMOOTH_MIN_CUTOFF = 0.15   # One Euro: lower = steadier when still (Hz)
-SMOOTH_BETA = 15.0         # One Euro: higher = less lag when moving fast
+SMOOTH_MIN_CUTOFF = 0.10   # One Euro: lower = steadier when still (Hz)
+SMOOTH_BETA = 8.0         # One Euro: higher = less lag when moving fast
 POSE_THRESHOLD = 0.5       # "a person is here" probability
 MISS_LIMIT = 6             # consecutive bad frames before dropping the lock and re-detecting
 HOLD_FRAMES = 4            # bad frames during which the last good pose is kept on screen
