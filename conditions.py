@@ -158,7 +158,7 @@ class ConditionDetector:
             left_arm != self.last_left_arm
             or right_arm != self.last_right_arm
         ):
-            print(f"Left arm: {left_arm} | Right arm: {right_arm}")
+            # print(f"Left arm: {left_arm} | Right arm: {right_arm}")
             self.last_left_arm = left_arm
             self.last_right_arm = right_arm
 
@@ -210,7 +210,7 @@ class ConditionDetector:
         left_emg = emg_rms.get("left_calf")
         right_emg = emg_rms.get("right_calf")
 
-        print(f"Left calf RMS: {left_emg}, Right calf RMS: {right_emg}")
+        # print(f"Left calf RMS: {left_emg}, Right calf RMS: {right_emg}")
 
         current_dominant = None
 
@@ -356,7 +356,7 @@ class ConditionDetector:
         results["right_arm_state"] = right_arm_state
         
         if (left_arm_state != self.last_left_arm_state or right_arm_state != self.last_right_arm_state):
-            print(f"Left arm state: {left_arm_state} | Right arm state: {right_arm_state}")
+            # print(f"Left arm state: {left_arm_state} | Right arm state: {right_arm_state}")
             self.last_left_arm_state = left_arm_state
             self.last_right_arm_state = right_arm_state
 
@@ -422,7 +422,7 @@ class ConditionDetector:
         results["right_leg_state"] = right_leg_state
         
         if(left_leg_state != self.last_left_leg_state or right_leg_state != self.last_right_leg_state):
-            print(f"Left leg state: {left_leg_state} | Right leg state: {right_leg_state}")
+            # print(f"Left leg state: {left_leg_state} | Right leg state: {right_leg_state}")
             self.last_left_leg_state = left_leg_state
             self.last_right_leg_state = right_leg_state
 

@@ -3,7 +3,7 @@ __pycache__/
 *.pyc
 
 # Wearable data
-wearable_data/
+wearable_data/*
 
 # Python virtual environment
 venv/

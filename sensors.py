@@ -9,10 +9,10 @@ from datetime import datetime
 # ================= CONFIGURATION =================
 
 DEVICE_LOCATIONS = {
-    "climbtrics-imu-1": "right_calf", # change back to left_forearm when done with shift weight
+    "climbtrics-imu-1": "left_forearm",
     "climbtrics-imu-2": "right_forearm",
     "climbtrics-imu-3": "left_calf",
-    # "climbtrics-imu-4": "right_calf",
+    "climbtrics-imu-4": "right_calf",
     "climbtrics-imu-5": "waist",
 }
 
@@ -21,12 +21,21 @@ SENSOR_TYPES = {1: "SEMG", 2: "IMU"}
 
 MAX_SENSOR_AGE = 0.5
 HISTORY_LENGTH = 12000
+# The separate, compact IMU buffer is bounded both by sample count and time.
+IMU_BUFFER_SECONDS = 3.0
+IMU_BUFFER_MAXLEN = 600  # at most 600 samples per wearable
+CLOCK_WINDOW = 80       # recent packet-delay observations per wearable
 
 LOG_FILE = f"wearable_data/climbtrics_{datetime.now():%Y%m%d_%H%M%S}.csv"
 
 # ================= SHARED SENSOR DATA =================
 
 sensor_lock = threading.Lock()
+# One-way RFCOMM packets have no exact host/device clock synchronization.
+# Estimate offset from low-delay packet arrivals; this remains approximate.
+imu_history = {name: deque(maxlen=IMU_BUFFER_MAXLEN) for name in DEVICE_NAMES}
+clock_candidates = {name: deque(maxlen=CLOCK_WINDOW) for name in DEVICE_NAMES}
+clock_offsets = {name: None for name in DEVICE_NAMES}
 csv_lock = threading.Lock()
 
 sensor_history = {
@@ -164,6 +173,29 @@ def on_batch(device_name, batch):
 
         rows = []
 
+        # Estimate mapping: host_monotonic ~= device_time_seconds + offset.
+        # Use the last sample of each IMU batch to estimate its receipt delay.
+        if kind == 2:
+            last_dev_s = (batch.timestamp_us + round(
+                (count - 1) * 1_000_000 / batch.rate_hz
+            )) / 1_000_000.0
+            candidate = received - last_dev_s
+            offsets = clock_candidates[device_name]
+            if (old_timestamp is not None and
+                    batch.timestamp_us < old_timestamp):
+                offsets.clear()
+                imu_history[device_name].clear()
+            if offsets and candidate < min(offsets) - 0.5:
+                # Sudden clock discontinuity (e.g. wearable restarted).
+                offsets.clear()
+                imu_history[device_name].clear()
+            offsets.append(candidate)
+            # Minimum-delay estimate; unknown constant Bluetooth latency remains.
+            clock_offsets[device_name] = min(offsets)
+            offset = clock_offsets[device_name]
+            jitter = max(offsets) - min(offsets)
+            clock_ready = len(offsets) >= 8 and jitter <= 0.15
+
         # Process each sample in the batch
         for i, sample in enumerate(batch.samples):
 
@@ -200,6 +232,10 @@ def on_batch(device_name, batch):
                 item["values"] = tuple(sample)
 
                 fields[1:] = sample
+                item["host_aligned_time"] = timestamp_us / 1_000_000.0 + offset
+                item["clock_ready"] = clock_ready
+                item["clock_jitter_s"] = jitter
+                imu_history[device_name].append(item)
 
             sensor_history[device_name][sensor].append(item)
 
@@ -255,6 +291,27 @@ def get_sensor_snapshot(frame_time):
                 }
 
     return snapshot
+
+
+# ================= IMU HISTORY FOR POSE FUSION =================
+
+def get_imu_samples(frame_time, before_s=0.40, after_s=0.10):
+    """Nonblocking snapshot for timestamp interpolation around camera capture.
+
+    Each IMU has a device timestamp AND an approximately aligned Pi monotonic
+    timestamp. No sensor data is manufactured when a clock or stream is missing.
+    """
+    result = {}
+    with sensor_lock:
+        for name, buffer in imu_history.items():
+            # Time-bound storage even when packet rate is low.
+            while buffer and frame_time - buffer[0]["received_monotonic"] > IMU_BUFFER_SECONDS:
+                buffer.popleft()
+            recent = [dict(s) for s in buffer if
+                      frame_time - before_s <= s["host_aligned_time"] <= frame_time + after_s]
+            if recent:
+                result[DEVICE_LOCATIONS[name]] = recent
+    return result
 
 
 # ================= EMG PROCESSING =================

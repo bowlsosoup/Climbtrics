@@ -6,6 +6,7 @@ MODEL_PATH = "pose_landmarker_lite.task"
 ELBOW_THRESHOLD = 90.0
 BENT_DURATION = 3.0
 MIN_VISIBILITY = 0.5
+OCCLUSION_EXIT_THRESHOLD = 0.75 # for hysteresis between occluded and non-occluded calculation cases
 TORSO = (11, 12, 23, 24)
 EMG_DOMINANT_LEG_THRESHOLD = 0.30  # 30%
 

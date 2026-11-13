@@ -11,6 +11,7 @@ from bluetooth import run_bluetooth
 from sensors import (
     DEVICE_NAMES,
     get_sensor_snapshot,
+    get_imu_samples,
     get_emg_rms
 )
 from pose import (
@@ -21,7 +22,13 @@ from pose import (
     track_point
 )
 from conditions import ConditionDetector, draw_conditions
-from fusion import fuse_pose
+from fusion import fuse_pose, enable_fusion, save_fusion_calibration
+
+# ================= IMU POSE CORRECTION =================
+# False = identical camera pose output to the original implementation.
+# Set True to collect visible calibration data and enable corrections ONLY
+# once each limb is sufficiently calibrated.
+ENABLE_IMU_FUSION = True
 
 # ================= SERVO / TRACKING SETTINGS =================
 
@@ -182,6 +189,7 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
+    enable_fusion(ENABLE_IMU_FUSION)
 
     try:
         device_ports = ensure_rfcomm_bindings()
@@ -228,11 +236,20 @@ def run():
                     landmarks, width, height
                 )
 
+                # Camera pixels remain untouched unless *both* distal joints
+                # are persistently occluded and 3D/IMU calibration is valid.
+                # Query after inference so IMU packets arriving during inference
+                # can bracket the frame's capture timestamp (no waiting).
+                world_lms = (pose_result.pose_world_landmarks[0]
+                             if getattr(pose_result, "pose_world_landmarks", None)
+                             else None)
+                imu_samples = (get_imu_samples(frame_time)
+                               if ENABLE_IMU_FUSION else {})
                 points = fuse_pose(
-                    camera_points,
-                    landmarks,
-                    sensor_snapshot,
-                    frame_time
+                    camera_points, landmarks, sensor_snapshot, frame_time,
+                    world_landmarks=world_lms,
+                    image_size=(width, height),
+                    imu_samples=imu_samples,
                 )
 
                 draw_pose(annotated, points)
@@ -331,6 +348,7 @@ def run():
                 break
 
     finally:
+        save_fusion_calibration()
         stop_event.set()
         if cap is not None:
             cap.release()
