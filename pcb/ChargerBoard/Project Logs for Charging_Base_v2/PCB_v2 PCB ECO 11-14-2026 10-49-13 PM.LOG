@@ -1,0 +1,10 @@
+Change Component Designator: OldDesignator=TP1 NewDesignator=USB_VBUS_TP
+Change Component Designator: OldDesignator=TP2 NewDesignator=5V_Protected_TP
+Change Component Designator: OldDesignator=TP3 NewDesignator=GND_TP
+Change Component Designator: OldDesignator=TP4 NewDesignator=EN_TP
+Change Component Designator: OldDesignator=TP5 NewDesignator=FLT_OUT_TP
+Change Component Designator: OldDesignator=TP6 NewDesignator=BAT1+_TP
+Change Component Designator: OldDesignator=TP7 NewDesignator=BAT2+_TP
+Change Component Designator: OldDesignator=TP8 NewDesignator=BAT3+_TP
+Change Component Designator: OldDesignator=TP9 NewDesignator=BAT3+_TP
+Change Component Designator: OldDesignator=TP10 NewDesignator=BAT5+_TP
