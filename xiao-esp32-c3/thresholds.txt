@@ -1,0 +1,53 @@
+Keen's Thresholds
+
+Source: recording.csv (provisional; no activity labels in the recording)
+Relaxed baseline: approximately 827 raw ADC counts
+Flexing: 5-sample moving average >= 850 ADC counts
+Relaxing: 5-sample moving average <= 840 ADC counts
+State between thresholds: retain previous state
+Confirmation: condition persists for 150 ms before changing state
+Initial state: Relaxing (no initial message; print only on transitions)
+
+Hardware/settings:
+Seeed XIAO ESP32-C3, GPIO3
+12-bit ADC (0-4095 counts), ADC_11db attenuation
+50 Hz sampling (20 ms period)
+5-sample moving average (100 ms window)
+Serial: 115200 baud
+
+Detector: semg-candidate/semg-candidate.ino
+CSV capture: semg-recorder/semg-recorder.ino with record_adc.py
+Thresholds may need retuning if electrode placement or analog settings change.
+
+Thomas's Thresholds (provisional)
+
+Source: thomas.csv, 30 seconds at 50 Hz, no missing sample indices.
+First-second median ADC: 831 counts (Keen: 827); assumed initially relaxed.
+Suggested Flexing: 5-sample moving average >= 855 ADC counts
+Suggested Relaxing: 5-sample moving average <= 845 ADC counts
+Use the same 150 ms confirmation and initial relaxed state as Keen's detector.
+
+Replay comparison:
+Keen 850/840 thresholds on Thomas: 7 flex/relax cycles, including brief
+excursions at 1.84-2.12 s and 9.16-9.46 s.
+Suggested 855/845 thresholds on Thomas: 5 cycles at approximately
+3.08-4.20 s, 10.32-11.58 s, 13.00-14.38 s, 16.34-17.82 s,
+and 21.38-23.00 s, relative to the start of the CSV.
+855/845 also preserves all 7 detected cycles in keen.csv.
+
+These recordings have no ground-truth action labels. The short excursions
+cannot be classified as false detections without knowing the performed actions.
+855/845 is a candidate shared setting for these recordings, not evidence of
+universal thresholds. Validate on labeled actions and repeated electrode
+placements. A brief per-session relaxed-baseline calibration is advisable;
+include deliberate flexes if weak contractions must be detected reliably.
+No firmware thresholds were changed by this comparison.
+
+Active candidate thresholds (2026-11-14)
+
+Applied Thomas's provisional thresholds to semg-candidate/semg-candidate.ino:
+Flexing: 5-sample moving average >= 855 ADC counts
+Relaxing: 5-sample moving average <= 845 ADC counts
+Confirmation remains 150 ms; sampling remains 50 Hz on GPIO3.
+These are fixed thresholds, not automatic per-session calibration.
+Keen's original 850/840 settings above are preserved for reference.
