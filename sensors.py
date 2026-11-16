@@ -1,6 +1,7 @@
-"""Decode and buffer Climbtrics Bluetooth Classic IMU/sEMG batches."""
+"""Decode and buffer Climbtrics BLE IMU/sEMG batches."""
 
 import csv
+from pathlib import Path
 import threading
 import time
 from collections import deque
@@ -31,7 +32,7 @@ LOG_FILE = f"wearable_data/climbtrics_{datetime.now():%Y%m%d_%H%M%S}.csv"
 # ================= SHARED SENSOR DATA =================
 
 sensor_lock = threading.Lock()
-# One-way RFCOMM packets have no exact host/device clock synchronization.
+# One-way BLE notifications have no exact host/device clock synchronization.
 # Estimate offset from low-delay packet arrivals; this remains approximate.
 imu_history = {name: deque(maxlen=IMU_BUFFER_MAXLEN) for name in DEVICE_NAMES}
 clock_candidates = {name: deque(maxlen=CLOCK_WINDOW) for name in DEVICE_NAMES}
@@ -82,6 +83,7 @@ _csv_writer = None
 def open_log():
     global _csv_file, _csv_writer
 
+    Path(LOG_FILE).parent.mkdir(parents=True, exist_ok=True)
     _csv_file = open(LOG_FILE, "w", newline="")
     _csv_writer = csv.writer(_csv_file)
 
@@ -131,7 +133,8 @@ def on_batch(device_name, batch):
     kind=2: seven float32 values (qw, qx, qy, qz, ax, ay, az)
 
     Batch timestamp describes its first sample.
-    rate_hz gives sample spacing.
+    rate_hz gives nominal sample spacing (configured on the receiver for
+    compact firmware; transmitted by legacy firmware).
     """
 
     kind = batch.kind

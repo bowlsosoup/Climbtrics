@@ -13,18 +13,18 @@ from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS
 
 # ================= SETTINGS =================
 
-# Add/remove devices here to choose which ESP32s connect.
-# Up to 5 simultaneously.
-
-BT_PORTS = {
-    "climbtrics-imu-1": "/dev/rfcomm1",
-    #"climbtrics-imu-2": "/dev/rfcomm1",
-    # "climbtrics-imu-3": "/dev/rfcomm2",
-    #"climbtrics-imu-4": "/dev/rfcomm3",
-    #"climbtrics-imu-5": "/dev/rfcomm4",
+# Add/remove devices here to choose which wearables connect (up to five).
+# None discovers by advertised name (imu-N or wearable-N). Alternatively,
+# supply a BLE address, as in main.py; RFCOMM ports are no longer used.
+BT_DEVICES = {
+    "climbtrics-imu-1": None,
+    # "climbtrics-imu-2": None,
+    # "climbtrics-imu-3": None,
+    # "climbtrics-imu-4": None,
+    # "climbtrics-imu-5": None,
 }
 
-DEVICE = list(BT_PORTS.keys())[0]
+DEVICE = next(iter(BT_DEVICES))
 
 WINDOW_SECONDS = 10
 UPDATE_INTERVAL_MS = 50
@@ -60,7 +60,7 @@ def make_data():
 
 device_data = {
     name: make_data()
-    for name in BT_PORTS
+    for name in BT_DEVICES
 }
 
 start_time = time.monotonic()
@@ -117,7 +117,7 @@ def update_sensor_data():
                 "IMU": list(sensor_history[name]["IMU"]),
                 "SEMG": list(sensor_history[name]["SEMG"]),
             }
-            for name in BT_PORTS
+            for name in BT_DEVICES
         }
 
     for name, streams in snapshots.items():
@@ -300,7 +300,7 @@ selector_ax = fig.add_axes(
 
 selector_ax.set_title("Wearable")
 
-device_names = list(BT_PORTS.keys())
+device_names = list(BT_DEVICES.keys())
 
 radio = RadioButtons(
     selector_ax,
@@ -405,8 +405,8 @@ stop_event = threading.Event()
 
 bt_thread = threading.Thread(
     target=run_bluetooth,
-    args=(stop_event, BT_PORTS),
-    name="BluetoothClassicReceiver",
+    args=(stop_event, BT_DEVICES),
+    name="BLEReceiver",
     daemon=True
 )
 
@@ -424,7 +424,7 @@ animation = FuncAnimation(
 )
 
 try:
-    plt.show()
+    plt.show(block=True)
 
 finally:
     stop_event.set()
