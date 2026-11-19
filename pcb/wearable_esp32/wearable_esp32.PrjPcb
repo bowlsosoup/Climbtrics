@@ -712,6 +712,23 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
+[Document40]
+DocumentPath=..\components\WearableESP32\CSD16406Q3\TRANS_CSD16406Q3 - Old.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=AVVLDUML
+
 [GeneratedDocument1]
 DocumentPath=Project Outputs for wearable_esp32\Design Rule Check - PCB_ESP32.html
 DItemRevisionGUID=
