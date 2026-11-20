@@ -16,10 +16,10 @@
 
 // Set uniquely to climbtrics-imu-1 through climbtrics-imu-5 before each upload.
 #define DEV_NAME "climbtrics-imu-1"
-#define SEMG_GPIO_PIN 3
+#define SEMG_GPIO_PIN 4
 
 #define SAMPLE_SEMG_F 50
-#define SAMPLE_SEMG_READ_PLACEHOLDER true
+#define SAMPLE_SEMG_READ_PLACEHOLDER false
 #define SEMG_SAMPLE_BATCH_SAMPLE_SIZE 5
 
 // Hardware output data rates: use the Adafruit driver's enum constants.
@@ -30,7 +30,7 @@ constexpr int I2C_SCL_PIN = 7; // XIAO ESP32-C3 D5
 // Software fusion/sample frequency; batch transmissions occur at F / batch size.
 #define SAMPLE_IMU_F 100
 #ifndef SAMPLE_IMU_READ_PLACEHOLDER
-#define SAMPLE_IMU_READ_PLACEHOLDER false
+#define SAMPLE_IMU_READ_PLACEHOLDER true
 #endif
 #define IMU_SAMPLE_BATCH_SAMPLE_SIZE 5
 #define SAMPLE_BATCH_QUEUE_SIZE 16
