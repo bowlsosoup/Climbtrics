@@ -1,3 +1,0 @@
-Record=TopLevelDocument|FileName=ESP32-updated.SchDoc|SheetNumber=1
-Record=SheetSymbol|SourceDocument=ESP32-updated.SchDoc|Designator=Designator|SchDesignator=Designator|FileName=Power.SchDoc|SheetNumber=2|SymbolType=Normal|RawFileName=Power.SchDoc|DesignItemId= |SourceLibraryName= |ObjectKind=Sheet Symbol|RevisionGUID= |ItemGUID= |VaultGUID= 
-Record=SheetSymbol|SourceDocument=ESP32-updated.SchDoc|Designator=emg_1|SchDesignator=emg_1|FileName=emg_updated.SchDoc|SheetNumber=3|SymbolType=Normal|RawFileName=emg_updated.SchDoc|DesignItemId= |SourceLibraryName= |ObjectKind=Sheet Symbol|RevisionGUID= |ItemGUID= |VaultGUID= 
