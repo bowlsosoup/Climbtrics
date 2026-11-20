@@ -16,7 +16,7 @@
 
 // Set uniquely to climbtrics-imu-1 through climbtrics-imu-5 before each upload.
 #define DEV_NAME "climbtrics-imu-1"
-#define SEMG_GPIO_PIN 5
+#define SEMG_GPIO_PIN 4
 
 #define SAMPLE_SEMG_F 50
 #define SAMPLE_SEMG_READ_PLACEHOLDER false
@@ -30,7 +30,7 @@ constexpr int I2C_SCL_PIN = 7; // XIAO ESP32-C3 D5
 // Software fusion/sample frequency; batch transmissions occur at F / batch size.
 #define SAMPLE_IMU_F 100
 #ifndef SAMPLE_IMU_READ_PLACEHOLDER
-#define SAMPLE_IMU_READ_PLACEHOLDER true
+#define SAMPLE_IMU_READ_PLACEHOLDER false
 #endif
 #define IMU_SAMPLE_BATCH_SAMPLE_SIZE 5
 #define SAMPLE_BATCH_QUEUE_SIZE 16
@@ -344,6 +344,22 @@ void cleanupStartup() {
   BLEDevice::deinit();
 }
 
+// Returns the address if a LSM6DSO32 responds with WHO_AM_I == 0x6C, else 0.
+static uint8_t findImuAddress(TwoWire& wire) {
+  const uint8_t candidates[] = {0x6A, 0x6B};
+  for (uint8_t addr : candidates) {
+    wire.beginTransmission(addr);
+    wire.write(0x0F);                 // WHO_AM_I register
+    if (wire.endTransmission(false) != 0) continue;
+    if (wire.requestFrom(addr, (uint8_t)1) != 1) continue;
+    uint8_t who = wire.read();
+    if (who == 0x6C) {                // LSM6DSO32 WHO_AM_I
+      return addr;
+    }
+  }
+  return 0;
+}
+
 void setup() {
   pinMode(8, OUTPUT);
   digitalWrite(8, HIGH);
@@ -354,16 +370,21 @@ void setup() {
 #if !SAMPLE_IMU_READ_PLACEHOLDER
   Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
   Wire.setClock(100000);
-  Serial.println("[IMU] Initializing LSM6DSO32 on GPIO6/GPIO7...");
-  if (!imu.begin_I2C(0x6A, &Wire) && !imu.begin_I2C(0x6B, &Wire)) {
-    Serial.println("[IMU] LSM6DSO32 not found at 0x6A or 0x6B");
+  Serial.println("[IMU] Probing LSM6DSO32 at 0x6A / 0x6B...");
+
+  const uint8_t imuAddr = findImuAddress(Wire);
+  if (imuAddr == 0) {
+    Serial.println("[IMU] LSM6DSO32 not found (no WHO_AM_I=0x6C at 0x6A or 0x6B)");
     error();
     return;
   }
-  imu.setAccelRange(LSM6DSO32_ACCEL_RANGE_4_G);
-  imu.setGyroRange(LSM6DS_GYRO_RANGE_500_DPS);
-  imu.setAccelDataRate(IMU_ACCEL_GYRO_DATA_RATE);
-  imu.setGyroDataRate(IMU_ACCEL_GYRO_DATA_RATE);
+  Serial.printf("[IMU] Found LSM6DSO32 at 0x%02X\n", imuAddr);
+
+  if (!imu.begin_I2C(imuAddr, &Wire)) {
+    Serial.printf("[IMU] begin_I2C(0x%02X) failed\n", imuAddr);
+    error();
+    return;
+  }
 
   Serial.println("[IMU] Hold still for gyro bias calibration (2 seconds)...");
   delay(2000);
