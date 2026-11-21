@@ -360,6 +360,28 @@ static uint8_t findImuAddress(TwoWire& wire) {
   return 0;
 }
 
+void i2cRecover() {
+  pinMode(I2C_SDA_PIN, INPUT_PULLUP);
+  pinMode(I2C_SCL_PIN, OUTPUT);
+  for (int i = 0; i < 9 && digitalRead(I2C_SDA_PIN) == LOW; ++i) {
+    digitalWrite(I2C_SCL_PIN, LOW);  delayMicroseconds(5);
+    digitalWrite(I2C_SCL_PIN, HIGH); delayMicroseconds(5);
+  }
+}
+
+bool beginImu() {
+  for (int attempt = 0; attempt < 10; ++attempt) {
+    Wire.end();
+    Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+    Wire.setClock(100000);
+    Wire.setTimeOut(50);
+    if (imu.begin_I2C(0x6A, &Wire) || imu.begin_I2C(0x6B, &Wire)) return true;
+    Serial.printf("[IMU] init attempt %d failed, retrying\n", attempt + 1);
+    delay(200);
+  }
+  return false;
+}
+
 void setup() {
   pinMode(8, OUTPUT);
   digitalWrite(8, HIGH);
@@ -368,24 +390,17 @@ void setup() {
 
   analogSetPinAttenuation(SEMG_GPIO_PIN, ADC_11db);
 #if !SAMPLE_IMU_READ_PLACEHOLDER
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  Wire.setClock(100000);
   Serial.println("[IMU] Probing LSM6DSO32 at 0x6A / 0x6B...");
 
+  delay(100);
+  if (!beginImu()) {
+    Serial.println("[IMU] LSM6DSO32 not found at 0x6A or 0x6B");
+    error();
+    return;
+  }
   const uint8_t imuAddr = findImuAddress(Wire);
-  if (imuAddr == 0) {
-    Serial.println("[IMU] LSM6DSO32 not found (no WHO_AM_I=0x6C at 0x6A or 0x6B)");
-    error();
-    return;
-  }
   Serial.printf("[IMU] Found LSM6DSO32 at 0x%02X\n", imuAddr);
-
-  if (!imu.begin_I2C(imuAddr, &Wire)) {
-    Serial.printf("[IMU] begin_I2C(0x%02X) failed\n", imuAddr);
-    error();
-    return;
-  }
-
+  
   Serial.println("[IMU] Hold still for gyro bias calibration (2 seconds)...");
   delay(2000);
   constexpr size_t CALIBRATION_SAMPLES = 200;
