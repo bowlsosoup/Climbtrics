@@ -2,5 +2,5 @@
 wearable_data/
 
 #ignore altium files
-_Previews/**
-History/**
+pcb/_Previews/**
+pcb/History/**
