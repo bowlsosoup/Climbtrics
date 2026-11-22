@@ -1,0 +1,6 @@
+#ignore wearable data files
+wearable_data/
+
+#ignore altium files
+_Previews/**
+History/**
