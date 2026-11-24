@@ -379,7 +379,7 @@ def print_metrics():
 
     with sensor_lock:
         lines = [
-            "\n========== BLUETOOTH CLASSIC METRICS =========="
+            "\n========== BLE METRICS =========="
         ]
 
         for name, device in stats.items():

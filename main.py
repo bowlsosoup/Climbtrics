@@ -24,7 +24,7 @@ from fusion import fuse_pose, enable_fusion, save_fusion_calibration
 # False = identical camera pose output to the original implementation.
 # Set True to collect visible calibration data and enable corrections ONLY
 # once each limb is sufficiently calibrated.
-ENABLE_IMU_FUSION = True
+ENABLE_IMU_FUSION = False
 
 # ================= SERVO / TRACKING SETTINGS =================
 

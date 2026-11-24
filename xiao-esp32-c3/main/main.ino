@@ -6,7 +6,6 @@
 #include <Wire.h>
 
 #include <Adafruit_AHRS.h>
-#include <Adafruit_LSM6DSO32.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -22,10 +21,23 @@
 #define SAMPLE_SEMG_READ_PLACEHOLDER false
 #define SEMG_SAMPLE_BATCH_SAMPLE_SIZE 5
 
-// Hardware output data rates: use the Adafruit driver's enum constants.
-#define IMU_ACCEL_GYRO_DATA_RATE LSM6DS_RATE_104_HZ
 constexpr int I2C_SDA_PIN = 6; // XIAO ESP32-C3 D4
 constexpr int I2C_SCL_PIN = 7; // XIAO ESP32-C3 D5
+constexpr int IMU_CS_PIN = 8; // The working sketch held CS high for I2C mode
+// The working sketch also drives GPIO9 low AFTER boot. GPIO9 is an ESP32-C3
+// strapping pin: only enable this if the actual hardware requires it.
+// A low GPIO9 when reset is sampled can select ROM download mode.
+constexpr bool MATCH_WORKING_GPIO9 = true;
+constexpr int WORKING_GPIO9_PIN = 9;
+// LSM6-family register interface matching the known-working test sketch.
+constexpr uint8_t IMU_WHO_AM_I = 0x0F;
+constexpr uint8_t IMU_CTRL1_XL = 0x10;
+constexpr uint8_t IMU_CTRL2_G = 0x11;
+constexpr uint8_t IMU_CTRL3_C = 0x12;
+constexpr uint8_t IMU_OUTX_L_G = 0x22;
+// CTRL1_XL=0x40: 104Hz, +/-2g; CTRL2_G=0x40: 104Hz, +/-250 dps.
+constexpr float ACCEL_G_PER_COUNT = 0.000061f;
+constexpr float GYRO_DPS_PER_COUNT = 0.00875f;
 
 // Software fusion/sample frequency; batch transmissions occur at F / batch size.
 #define SAMPLE_IMU_F 100
@@ -48,11 +60,11 @@ constexpr float GRAVITY_M_S2 = 9.80665f;
 constexpr uint64_t sampleSemgT = 1'000'000 / SAMPLE_SEMG_F;
 constexpr uint64_t sampleImuT = 1'000'000 / SAMPLE_IMU_F;
 
-// Per-device calibration. Accel bias: m/s^2; gyro bias: rad/s.
+// Per-device calibration. Accel bias: m/s^2; gyro bias: deg/s.
 // Raw acceleration transmitted below is untouched by these corrections.
 constexpr float ACCEL_BIAS[3] = {};
 constexpr float ACCEL_SCALE[3] = {1.0f, 1.0f, 1.0f};
-float gyroBias[3] = {}; // Estimated at boot while sensor is stationary (rad/s).
+float gyroBias[3] = {}; // Estimated at boot while sensor is stationary (deg/s).
 
 struct SemgSampleBatch {
   int64_t ts;
@@ -79,8 +91,12 @@ BLECharacteristic* bleTx = nullptr;
 BLE2902* bleTxSubscription = nullptr;
 std::atomic<bool> restartAdvertising{false};
 std::atomic<uint32_t> bleSession{0};
-Adafruit_LSM6DSO32 imu;
 Adafruit_Mahony filter; // Accelerometer + gyroscope; yaw may drift
+// Diagnostics: 2-second counters let us distinguish acquisition, fusion,
+// queueing and BLE transmission failures without relying on a plot.
+std::atomic<uint32_t> imuReadOk{0}, imuReadFail{0}, imuDtReject{0};
+std::atomic<uint32_t> imuQuatReject{0}, imuBatchQueued{0}, imuBatchSent{0};
+std::atomic<uint32_t> imuTimerTicks{0};
 
 QueueHandle_t semgSampleBatchQueueHandle = nullptr;
 QueueHandle_t imuSampleBatchQueueHandle = nullptr;
@@ -105,7 +121,7 @@ constexpr size_t MAX_PACKET_SIZE = SEMG_PACKET_SIZE > IMU_PACKET_SIZE
                                       ? SEMG_PACKET_SIZE : IMU_PACKET_SIZE;
 
 void error() {
-  Serial.println("error");
+  Serial.println("[ERROR] operation failed");
 }
 
 class WearableServerCallbacks : public BLEServerCallbacks {
@@ -241,13 +257,14 @@ void sampleImuCode(void*) {
     sample.quaternion[0] = 1.0f;
     sample.acceleration[2] = GRAVITY_M_S2;
 #else
-    sensors_event_t accel = {}, gyro = {}, temp = {};
-    if (!imu.getEvent(&accel, &gyro, &temp)) {
+    float a[3], gyroDps[3];
+    if (!readImu(a, gyroDps)) {
+      ++imuReadFail;
       error();
       continue;
     }
+    ++imuReadOk;
     const int64_t timestamp = esp_timer_get_time();
-    const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
     // Adafruit Mahony 6-axis fusion. Gyro in degrees/s; acceleration in
     // m/s^2 (normalized internally). Use actual elapsed time, not assumed 10ms.
     const float dt = lastImuUpdateUs == 0
@@ -255,12 +272,13 @@ void sampleImuCode(void*) {
         : (timestamp - lastImuUpdateUs) * 1.0e-6f;
     lastImuUpdateUs = timestamp;
     if (dt <= 0.0f || dt > 0.1f) {
+      ++imuDtReject;
       // Skip large gaps rather than integrating an invalid orientation step.
       continue;
     }
-    filter.updateIMU((gyro.gyro.x - gyroBias[0]) * SENSORS_RADS_TO_DPS,
-                     (gyro.gyro.y - gyroBias[1]) * SENSORS_RADS_TO_DPS,
-                     (gyro.gyro.z - gyroBias[2]) * SENSORS_RADS_TO_DPS,
+    filter.updateIMU(gyroDps[0] - gyroBias[0],
+                     gyroDps[1] - gyroBias[1],
+                     gyroDps[2] - gyroBias[2],
                      (a[0] - ACCEL_BIAS[0]) * ACCEL_SCALE[0],
                      (a[1] - ACCEL_BIAS[1]) * ACCEL_SCALE[1],
                      (a[2] - ACCEL_BIAS[2]) * ACCEL_SCALE[2], dt);
@@ -272,6 +290,7 @@ void sampleImuCode(void*) {
       valid = valid && isfinite(value);
     }
     if (!valid) {
+      ++imuQuatReject;
       error();
       filter.begin(SAMPLE_IMU_F);
       continue;
@@ -285,6 +304,7 @@ void sampleImuCode(void*) {
     batch.samples[sampleI++] = sample;
     if (sampleI == IMU_SAMPLE_BATCH_SAMPLE_SIZE) {
       if (xQueueSend(imuSampleBatchQueueHandle, &batch, 0) == pdPASS) {
+        ++imuBatchQueued;
         xTaskNotifyGive(writeSampleBatchQueuesHandle);
       } else {
         error();
@@ -326,6 +346,7 @@ void writeSampleBatchQueuesCode(void*) {
             for (float value : sample.acceleration) floatAppend(packet, &offset, value);
           }
           bleWritePacket(packet, offset);
+          ++imuBatchSent;
         }
       }
     } while (received);
@@ -344,83 +365,136 @@ void cleanupStartup() {
   BLEDevice::deinit();
 }
 
-// Returns the address if a LSM6DSO32 responds with WHO_AM_I == 0x6C, else 0.
-static uint8_t findImuAddress(TwoWire& wire) {
-  const uint8_t candidates[] = {0x6A, 0x6B};
-  for (uint8_t addr : candidates) {
-    wire.beginTransmission(addr);
-    wire.write(0x0F);                 // WHO_AM_I register
-    if (wire.endTransmission(false) != 0) continue;
-    if (wire.requestFrom(addr, (uint8_t)1) != 1) continue;
-    uint8_t who = wire.read();
-    if (who == 0x6C) {                // LSM6DSO32 WHO_AM_I
-      return addr;
-    }
-  }
-  return 0;
+// Raw-register I2C driver adapted from the tested sketch_nov22a.ino.
+// Avoids failing Adafruit_LSM6DSO32::begin_I2C() chip-ID checks on a board
+// whose exact LSM6-family variant has not yet been confirmed.
+uint8_t imuAddress = 0;
+uint8_t imuWhoAmI = 0;
+
+bool imuReadRegisters(uint8_t firstReg, uint8_t* data, size_t count) {
+  if (imuAddress == 0) return false;
+  Wire.beginTransmission(imuAddress);
+  Wire.write(firstReg);
+  if (Wire.endTransmission(false) != 0) return false;
+  return Wire.requestFrom(imuAddress, count) == count &&
+         Wire.readBytes(data, count) == count;
 }
 
-void i2cRecover() {
-  pinMode(I2C_SDA_PIN, INPUT_PULLUP);
-  pinMode(I2C_SCL_PIN, OUTPUT);
-  for (int i = 0; i < 9 && digitalRead(I2C_SDA_PIN) == LOW; ++i) {
-    digitalWrite(I2C_SCL_PIN, LOW);  delayMicroseconds(5);
-    digitalWrite(I2C_SCL_PIN, HIGH); delayMicroseconds(5);
+bool imuWriteRegister(uint8_t reg, uint8_t value) {
+  if (imuAddress == 0) return false;
+  Wire.beginTransmission(imuAddress);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+int16_t imuSigned16(const uint8_t* bytes) {
+  return static_cast<int16_t>(uint16_t(bytes[0]) | (uint16_t(bytes[1]) << 8));
+}
+
+bool readImu(float accelMps2[3], float gyroDps[3]) {
+  uint8_t bytes[12]; // 3 gyro XYZ pairs, then 3 accel XYZ pairs.
+  if (!imuReadRegisters(IMU_OUTX_L_G, bytes, sizeof(bytes))) return false;
+  for (int i = 0; i < 3; ++i) {
+    gyroDps[i] = imuSigned16(bytes + i * 2) * GYRO_DPS_PER_COUNT;
+    accelMps2[i] = imuSigned16(bytes + 6 + i * 2) * ACCEL_G_PER_COUNT * GRAVITY_M_S2;
   }
+  return true;
 }
 
 bool beginImu() {
-  for (int attempt = 0; attempt < 10; ++attempt) {
-    Wire.end();
-    Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-    Wire.setClock(100000);
-    Wire.setTimeOut(50);
-    if (imu.begin_I2C(0x6A, &Wire) || imu.begin_I2C(0x6B, &Wire)) return true;
-    Serial.printf("[IMU] init attempt %d failed, retrying\n", attempt + 1);
+  // Start at 10kHz like the known-working sketch, then move to 100kHz
+  // for the 100Hz sampling loop (10kHz is too slow for 12-byte reads).
+  const bool wireOk = Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 10000);
+  Serial.printf("[IMU] Wire.begin(GPIO%d, GPIO%d)=%d\n", I2C_SDA_PIN, I2C_SCL_PIN, wireOk);
+  if (!wireOk) return false;
+  Wire.setTimeOut(50);
+  for (int attempt = 1; attempt <= 10; ++attempt) {
+    constexpr uint8_t addresses[] = {0x6A, 0x6B};
+    for (uint8_t addr : addresses) {
+      imuAddress = addr;
+      uint8_t id = 0;
+      if (!imuReadRegisters(IMU_WHO_AM_I, &id, 1)) {
+        Serial.printf("[IMU] No I2C response at 0x%02X (attempt %d)\n", addr, attempt);
+        continue;
+      }
+      Serial.printf("[IMU] I2C 0x%02X WHO_AM_I=0x%02X\n", addr, id);
+      // Known-working diagnostic accepts this family of chip IDs.
+      if (id != 0x69 && id != 0x6A && id != 0x6B && id != 0x6C) {
+        Serial.printf("[IMU] Unsupported WHO_AM_I 0x%02X at 0x%02X\n", id, addr);
+        continue;
+      }
+      if (!imuWriteRegister(IMU_CTRL3_C, 0x44) ||
+          !imuWriteRegister(IMU_CTRL1_XL, 0x40) ||
+          !imuWriteRegister(IMU_CTRL2_G, 0x40)) {
+        Serial.printf("[IMU] Register configuration failed at 0x%02X\n", addr);
+        continue;
+      }
+      imuWhoAmI = id;
+      Wire.setClock(100000);
+      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104Hz +/-2g +/-250dps\n", addr, id);
+      return true;
+    }
+    imuAddress = 0;
+    Serial.printf("[IMU] init retry %d/10\n", attempt);
     delay(200);
   }
+  imuAddress = 0;
   return false;
 }
 
 void setup() {
-  pinMode(8, OUTPUT);
-  digitalWrite(8, HIGH);
+  pinMode(IMU_CS_PIN, OUTPUT);
+  digitalWrite(IMU_CS_PIN, HIGH); // Force the IMU to I2C mode
+  if (MATCH_WORKING_GPIO9) {
+    pinMode(WORKING_GPIO9_PIN, OUTPUT);
+    digitalWrite(WORKING_GPIO9_PIN, LOW);
+  }
   Serial.begin(115200);
   analogReadResolution(12);
 
   analogSetPinAttenuation(SEMG_GPIO_PIN, ADC_11db);
+  Serial.println("[BOOT] starting merged Climbtrics firmware");
+  Serial.printf("[BOOT] GPIO8=HIGH GPIO9=%s\n", MATCH_WORKING_GPIO9 ? "LOW" : "unchanged");
 #if !SAMPLE_IMU_READ_PLACEHOLDER
-  Serial.println("[IMU] Probing LSM6DSO32 at 0x6A / 0x6B...");
+  Serial.println("[IMU] Probing LSM6-family IMU at 0x6A / 0x6B...");
 
   delay(100);
   if (!beginImu()) {
-    Serial.println("[IMU] LSM6DSO32 not found at 0x6A or 0x6B");
+    Serial.println("[IMU] No supported LSM6-family IMU at 0x6A or 0x6B");
     error();
     return;
   }
-  const uint8_t imuAddr = findImuAddress(Wire);
-  Serial.printf("[IMU] Found LSM6DSO32 at 0x%02X\n", imuAddr);
   
   Serial.println("[IMU] Hold still for gyro bias calibration (2 seconds)...");
   delay(2000);
   constexpr size_t CALIBRATION_SAMPLES = 200;
   for (size_t i = 0; i < CALIBRATION_SAMPLES; ++i) {
-    sensors_event_t accel = {}, gyro = {}, temp = {};
-    if (!imu.getEvent(&accel, &gyro, &temp)) {
+    float accel[3], gyro[3];
+    if (!readImu(accel, gyro)) {
       Serial.println("[IMU] Calibration read failed");
       error();
       return;
     }
-    gyroBias[0] += gyro.gyro.x;
-    gyroBias[1] += gyro.gyro.y;
-    gyroBias[2] += gyro.gyro.z;
+    gyroBias[0] += gyro[0];
+    gyroBias[1] += gyro[1];
+    gyroBias[2] += gyro[2];
     delay(10);
   }
   for (float &bias : gyroBias) bias /= CALIBRATION_SAMPLES;
-  Serial.printf("[IMU] gyro bias rad/s: %.5f, %.5f, %.5f\n",
+  Serial.printf("[IMU] gyro bias deg/s: %.5f, %.5f, %.5f\n",
                 gyroBias[0], gyroBias[1], gyroBias[2]);
+  // Check static gravity magnitude; a previous sketch reported ~0.51g,
+  // which is suspicious and should not be silently treated as correct.
+  float accelNow[3], gyroNow[3];
+  if (readImu(accelNow, gyroNow)) {
+    const float gravityG = sqrtf(accelNow[0]*accelNow[0] +
+                                 accelNow[1]*accelNow[1] +
+                                 accelNow[2]*accelNow[2]) / GRAVITY_M_S2;
+    Serial.printf("[IMU] stationary acceleration magnitude: %.3fg (expected ~1g)\n", gravityG);
+  }
   filter.begin(SAMPLE_IMU_F);
-  Serial.println("[IMU] Mahony 6-axis fusion initialized");
+  Serial.println("[IMU] Mahony 6-axis fusion initialized (no magnetometer)");
 #endif
   if (!startBle()) {
     BLEDevice::deinit();
@@ -445,7 +519,7 @@ void setup() {
   semgTimerArgs.dispatch_method = ESP_TIMER_TASK;
   semgTimerArgs.name = "sampleSemg";
   esp_timer_create_args_t imuTimerArgs = {};
-  imuTimerArgs.callback = [](void*) { xTaskNotifyGive(sampleImuHandle); };
+  imuTimerArgs.callback = [](void*) { ++imuTimerTicks; xTaskNotifyGive(sampleImuHandle); };
   imuTimerArgs.dispatch_method = ESP_TIMER_TASK;
   imuTimerArgs.name = "sampleImu";
   if (esp_timer_create(&semgTimerArgs, &sampleSemgTimerHandle) != ESP_OK ||
@@ -489,6 +563,15 @@ void loop() {
       bleTxSubscription->getNotifications(),
       (unsigned long)bleSession.load()
     );
+    Serial.printf("[IMU] timer=%lu read_ok=%lu read_fail=%lu dt_skip=%lu "
+                  "bad_q=%lu batches_queued=%lu batches_ble=%lu\n",
+                  (unsigned long)imuTimerTicks.load(),
+                  (unsigned long)imuReadOk.load(),
+                  (unsigned long)imuReadFail.load(),
+                  (unsigned long)imuDtReject.load(),
+                  (unsigned long)imuQuatReject.load(),
+                  (unsigned long)imuBatchQueued.load(),
+                  (unsigned long)imuBatchSent.load());
   }
 
   delay(100);
