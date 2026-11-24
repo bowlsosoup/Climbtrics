@@ -1,6 +1,0 @@
-Change Component DesignItemId : Designator=CR1 Old DesignItemId=ESD441DPYR New DesignItemId=ESD441DPLR
-Change Component Footprint: Designator=CR1 Old Footprint=TI_DPY0002A_ESD441 New Footprint=X2SON2_DPL_TEX
-Change Component Comment : Designator=J1 Old Comment=10164359-00011LF New Comment=
-Change Component Comment : Designator=CR1 Old Comment=ESD441DPYR New Comment=ESD441DPLR
-Change Component Description : Designator=CR1 Old Description=1-pF, 5.5-V, 30-KV ESD protection device in 0402 package 2-X1SON -40 to 125 New Description=1-pF, 5.5-V, 30-KV ESD protection device in 0201 package 2-X2SON -40 to 125
-Change Component Library : Designator=CR1 Old Library=ESD441DPYR.SchLib New Library=ESD441DPLR.SchLib
