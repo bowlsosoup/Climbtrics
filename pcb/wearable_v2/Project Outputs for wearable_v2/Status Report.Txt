@@ -1,0 +1,12 @@
+Output: NC Drill Files
+Type  : NC Drill
+From  : Project [wearable_v2.PrjPcb]
+   Generated File[PCB_v2-Plated.TXT]
+   Generated File[PCB_v2.LDP]
+   Generated File[PCB_v2.DRR]
+
+
+Files Generated   : 3
+Documents Printed : 0
+
+Finished Output Generation At 1:08:02 PM On 11/24/2026

@@ -1,0 +1,388 @@
+Add component: Footprint Not Found LEDM1608X80
+Add component: Footprint Not Found JST_S2B-PH-SM4-TB
+Add component: Footprint Not Found LEDM1608X80
+Add component: Footprint Not Found SON50P150X150X80-6N
+Added Component: Designator=C1(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "1uF"; VariantName = "[No Variations]"
+Added Component: Designator=C2(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "100nF"; VariantName = "[No Variations]"
+Added Component: Designator=C3(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "47nF"; VariantName = "[No Variations]"
+Added Component: Designator=C4(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "100nF"; VariantName = "[No Variations]"
+Added Component: Designator=C5(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "10uF"; VariantName = "[No Variations]"
+Added Component: Designator=C6(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "1uF"; VariantName = "[No Variations]"
+Added Component: Designator=C7(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Added Component: Designator=C8(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "47nF"; VariantName = "[No Variations]"
+Added Component: Designator=C9(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "4.7nF"; VariantName = "[No Variations]"
+Added Component: Designator=C10(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "10uF"; VariantName = "[No Variations]"
+Added Component: Designator=C11(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Added Component: Designator=C12(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Added Component: Designator=C13(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "22nF"; VariantName = "[No Variations]"
+Added Component: Designator=C14(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "1uF"; VariantName = "[No Variations]"
+Added Component: Designator=C15(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "1uF"; VariantName = "[No Variations]"
+Added Component: Designator=C16(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "0.1uF"; VariantName = "[No Variations]"
+Added Component: Designator=C17(CAPC1608X90N)
+Add component (AddParameter): Name = "Availability"; Value = "Unavailable"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = ""; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "C0603C105K4RACTU"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Price"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = "1uF"; VariantName = "[No Variations]"
+Add component: Footprint Not Found LEDM1608X80
+Add component: Footprint Not Found SC-90_SOD323F_NEX
+Add component: Footprint Not Found LEDM1608X80
+Add component: Footprint Not Found RM_8_ADI
+Add component: Footprint Not Found MODULE_113991054
+Add component: Footprint Not Found RM_8_ADI
+Add component: Footprint Not Found CONN_PRPC002SAAN-RC_SUL
+Add component: Footprint Not Found CONN_PRPC002SAAN-RC_SUL
+Add component: Footprint Not Found CONN_PRPC002SAAN-RC_SUL
+Added Component: Designator=LDO(FP-SOT25-IPC_A)
+Add component (AddParameter): Name = "Accuracy"; Value = "1.5%"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Case/Package"; Value = "SOT-23-5"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Dropout Voltage"; Value = "250mV"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Height"; Value = "1.3mm"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Lead Free"; Value = "Lead Free"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Length"; Value = "3.1mm"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Input Voltage"; Value = "6V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Operating Temperature"; Value = "85°C"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Output Current"; Value = "600mA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Min Input Voltage"; Value = "2.5V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Min Operating Temperature"; Value = "-40°C"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Mount"; Value = "Surface Mount"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Outputs"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Pins"; Value = "5"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Regulators"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Output Current"; Value = "600mA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Output Type"; Value = "Fixed"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Output Voltage"; Value = "3.3V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package Quantity"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Packaging"; Value = "Tape and Reel"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Polarity"; Value = "Positive"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Quiescent Current"; Value = "55uA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Width"; Value = "1.7mm"; VariantName = "[No Variations]"
+Added Component: Designator=LSM_IMU(FP-LGA-14L-DM00249496-MFG)
+Added Component: Designator=MMC_Mag(MMC5983MA_MEM)
+Add component (AddParameter): Name = "Copyright"; Value = "Copyright (C) 2025 Ultra Librarian. All rights reserved."; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Name"; Value = "Memsic"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Manufacturer_Part_Number"; Value = "MMC5983MA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "RefDes"; Value = "RefDes"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Type"; Value = "Type"; VariantName = "[No Variations]"
+Add component: Footprint Not Found TRANS_CSD16406Q3
+Add component: Footprint Not Found TRANS_CSD16406Q3
+Add component: Footprint Not Found PCBComponent_1
+Add component: Footprint Not Found LEDM1608X80
+Added Component: Designator=PWR_SW(SW_EG1218)
+Add component (AddParameter): Name = "Check_prices"; Value = "https://www.snapeda.com/parts/EG1218/E-Switch/view-part/?ref=eda"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MF"; Value = "E-Switch"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "MP"; Value = "EG1218"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package"; Value = "None"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "SnapEDA_Link"; Value = "https://www.snapeda.com/parts/EG1218/E-Switch/view-part/?ref=snap"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Value"; Value = ""; VariantName = "[No Variations]"
+Add component: Footprint Not Found SOP65P640X120-14N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RC0603N_YAG
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found POT_TC33_3X3P8_BRN
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found RESC1607X60N
+Add component: Footprint Not Found CONN_ES5S001JFAR5500_JAE
+Added Component: Designator=SK_Filter(SOT-23-OT5_M)
+Add component (AddParameter): Name = "Amplifier Type"; Value = "GENERAL PURPOSE"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Bandwidth"; Value = "2.8MHz"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Case/Package"; Value = "SOT-23"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Common Mode Rejection Ratio"; Value = "75dB"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Gain Bandwidth Product"; Value = "2.8MHz"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Height"; Value = "1.3mm"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Input Bias Current"; Value = "60pA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Input Offset Voltage (Vos)"; Value = "2mV"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Input Offset Voltage-Max"; Value = "2mV"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Lead Free"; Value = "Lead Free"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Length"; Value = "3.1mm"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Operating Temperature"; Value = "85°C"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Output Current"; Value = "30mA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Supply Current"; Value = "2mA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Max Supply Voltage"; Value = "6V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Min Operating Temperature"; Value = "-40°C"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Min Supply Voltage"; Value = "2.7V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Mount"; Value = "Surface Mount"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Nominal Supply Current"; Value = "230uA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Amplifiers"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Channels"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Circuits"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Elements"; Value = "1"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Number of Pins"; Value = "5"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Operating Supply Voltage"; Value = "5.5V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Output Current"; Value = "22mA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Package Quantity"; Value = "3000"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Packaging"; Value = "Tape and Reel"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Power Supply Rejection Ratio (PSRR)"; Value = "80dB"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Radiation Hardening"; Value = "No"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "REACH SVHC"; Value = "No SVHC"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "RoHS Compliant"; Value = "Yes"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Settling Time"; Value = "4.5us"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Slew Rate"; Value = "2.3V/µs"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Slew Rate-Nom"; Value = "2.3V/µs"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Supply Current"; Value = "230uA"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Technology"; Value = "CMOS"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Unity Gain Bandwidth Product"; Value = "2.8MHz"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Voltage"; Value = "5V"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Voltage Gain"; Value = "115dB"; VariantName = "[No Variations]"
+Add component (AddParameter): Name = "Width"; Value = "1.8mm"; VariantName = "[No Variations]"
+Added Pin To Net: NetName=3V3 Pin=C6-2
+Added Pin To Net: NetName=3V3 Pin=C7-2
+Added Pin To Net: NetName=3V3 Pin=C11-2
+Added Pin To Net: NetName=3V3 Pin=C12-2
+Added Pin To Net: NetName=3V3 Pin=C14-2
+Added Pin To Net: NetName=3V3 Pin=C15-2
+Added Pin To Net: NetName=3V3 Pin=LDO-5
+Added Pin To Net: NetName=3V3 Pin=LSM_IMU-5
+Added Pin To Net: NetName=3V3 Pin=LSM_IMU-8
+Added Pin To Net: NetName=3V3 Pin=LSM_IMU-12
+Added Pin To Net: NetName=3V3 Pin=MMC_Mag-2
+Added Pin To Net: NetName=3V3 Pin=MMC_Mag-4
+Added Pin To Net: NetName=3V3 Pin=MMC_Mag-13
+Added Pin To Net: NetName=3V3 Pin=SK_Filter-5
+Added Net: Name=3V3
+Added Net: Name=12A
+Added Net: Name=12B
+Added Net: Name=36A
+Added Net: Name=36B
+Added Net: Name=36C
+Added Pin To Net: NetName=BattLvl Pin=C2-1
+Added Net: Name=BattLvl
+Added Net: Name=BLE
+Added Pin To Net: NetName=Cell+ Pin=PWR_SW-1
+Added Net: Name=Cell+
+Added Pin To Net: NetName=Cell- Pin=C1-1
+Added Pin To Net: NetName=Cell- Pin=C2-2
+Added Pin To Net: NetName=Cell- Pin=C16-1
+Added Net: Name=Cell-
+Added Net: Name=DebugLED
+Added Pin To Net: NetName=FilterOut Pin=C4-1
+Added Pin To Net: NetName=FilterOut Pin=SK_Filter-1
+Added Pin To Net: NetName=FilterOut Pin=SK_Filter-4
+Added Net: Name=FilterOut
+Added Pin To Net: NetName=GND Pin=C3-1
+Added Pin To Net: NetName=GND Pin=C5-1
+Added Pin To Net: NetName=GND Pin=C6-1
+Added Pin To Net: NetName=GND Pin=C7-1
+Added Pin To Net: NetName=GND Pin=C10-1
+Added Pin To Net: NetName=GND Pin=C11-1
+Added Pin To Net: NetName=GND Pin=C12-1
+Added Pin To Net: NetName=GND Pin=C13-2
+Added Pin To Net: NetName=GND Pin=C14-1
+Added Pin To Net: NetName=GND Pin=C15-1
+Added Pin To Net: NetName=GND Pin=C17-1
+Added Pin To Net: NetName=GND Pin=LDO-2
+Added Pin To Net: NetName=GND Pin=LSM_IMU-1
+Added Pin To Net: NetName=GND Pin=LSM_IMU-2
+Added Pin To Net: NetName=GND Pin=LSM_IMU-3
+Added Pin To Net: NetName=GND Pin=LSM_IMU-6
+Added Pin To Net: NetName=GND Pin=LSM_IMU-7
+Added Pin To Net: NetName=GND Pin=MMC_Mag-9
+Added Pin To Net: NetName=GND Pin=MMC_Mag-11
+Added Pin To Net: NetName=GND Pin=SK_Filter-2
+Added Net: Name=GND
+Added Pin To Net: NetName=INT1 Pin=LSM_IMU-4
+Added Net: Name=INT1
+Added Pin To Net: NetName=INT2 Pin=LSM_IMU-9
+Added Net: Name=INT2
+Added Pin To Net: NetName=INT_M Pin=MMC_Mag-15
+Added Net: Name=INT_M
+Added Net: Name=LowBatt
+Added Net: Name=NetBatt_LED_A
+Added Net: Name=NetBLE_LED_A
+Added Net: Name=NetBMS_2
+Added Net: Name=NetBMS_3
+Added Pin To Net: NetName=NetBMS_5 Pin=C16-2
+Added Net: Name=NetBMS_5
+Added Net: Name=NetBMS_6
+Added Pin To Net: NetName=NetC3_2 Pin=C3-2
+Added Pin To Net: NetName=NetC3_2 Pin=SK_Filter-3
+Added Net: Name=NetC3_2
+Added Pin To Net: NetName=NetC4_2 Pin=C4-2
+Added Net: Name=NetC4_2
+Added Pin To Net: NetName=NetC5_2 Pin=C5-2
+Added Pin To Net: NetName=NetC5_2 Pin=MMC_Mag-10
+Added Net: Name=NetC5_2
+Added Pin To Net: NetName=NetC8_1 Pin=C8-1
+Added Pin To Net: NetName=NetC8_1 Pin=C9-1
+Added Net: Name=NetC8_1
+Added Pin To Net: NetName=NetC8_2 Pin=C8-2
+Added Net: Name=NetC8_2
+Added Pin To Net: NetName=NetC10_2 Pin=C10-2
+Added Net: Name=NetC10_2
+Added Pin To Net: NetName=NetC13_1 Pin=C13-1
+Added Net: Name=NetC13_1
+Added Net: Name=NetD4_A
+Added Net: Name=NetD5_1
+Added Net: Name=NetD5_2
+Added Net: Name=NetD_LED_A
+Added Net: Name=NetInstr_Amp_2
+Added Net: Name=NetInstr_Amp_3
+Added Net: Name=NetNMOS1_5
+Added Net: Name=NetPWR_LED_A
+Added Net: Name=NetQuad_Amp_2
+Added Net: Name=NetQuad_Amp_9
+Added Net: Name=NetQuad_Amp_10
+Added Net: Name=NetQuad_Amp_13
+Added Pin To Net: NetName=Node 19 Pin=C9-2
+Added Net: Name=Node 19
+Added Net: Name=node 21
+Added Pin To Net: NetName=SCL Pin=LSM_IMU-13
+Added Pin To Net: NetName=SCL Pin=MMC_Mag-1
+Added Net: Name=SCL
+Added Pin To Net: NetName=SDA Pin=LSM_IMU-14
+Added Pin To Net: NetName=SDA Pin=MMC_Mag-16
+Added Net: Name=SDA
+Added Pin To Net: NetName=VCC Pin=C1-2
+Added Pin To Net: NetName=VCC Pin=C17-2
+Added Pin To Net: NetName=VCC Pin=LDO-1
+Added Pin To Net: NetName=VCC Pin=LDO-3
+Added Pin To Net: NetName=VCC Pin=PWR_SW-2
+Added Net: Name=VCC
+Added Net: Name=Vref
+Added Class: Name=EMG
+Added Class: Name=Power
+Add Class Member: Failed to add class member : Component Batt_LED LTST-C190GKT
+Add Class Member: Failed to add class member : Component BLE_LED LTST-C190GKT
+Added Member To Class: ClassName=esp32 Member=Component C1 C0603C105K4RACTU
+Added Member To Class: ClassName=esp32 Member=Component C2 C0603C105K4RACTU
+Added Member To Class: ClassName=esp32 Member=Component C3 C0603C105K4RACTU
+Added Member To Class: ClassName=esp32 Member=Component C4 C0603C105K4RACTU
+Added Member To Class: ClassName=esp32 Member=Component C5 C0603C105K4RACTU
+Added Member To Class: ClassName=esp32 Member=Component C6 C0603C105K4RACTU
+Add Class Member: Failed to add class member : Component D_LED LTST-C190GKT
+Add Class Member: Failed to add class member : Component ESP32 113991054
+Add Class Member: Failed to add class member : Component J1 PRPC002SAAN-RC
+Add Class Member: Failed to add class member : Component J2 PRPC002SAAN-RC
+Added Member To Class: ClassName=esp32 Member=Component LSM_IMU LSM6DSO32TR
+Added Member To Class: ClassName=esp32 Member=Component MMC_Mag MMC5983MA
+Add Class Member: Failed to add class member : Component R1 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R2 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R3 RC0603JR-070RL
+Add Class Member: Failed to add class member : Component R4 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R5 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R6 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R7 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R8 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R9 RC0603FR-073K3L
+Add Class Member: Failed to add class member : Component R10 RC0603FR-073K3L
+Added Member To Class: ClassName=esp32 Member=Component SK_Filter MCP601T-I/OT

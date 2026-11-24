@@ -1,0 +1,22 @@
+Change Component Designator: OldDesignator=+5V_Prot NewDesignator=TP2
+Change Component Designator: OldDesignator=BAT1+ NewDesignator=TP6
+Change Component Designator: OldDesignator=BAT2+ NewDesignator=TP7
+Change Component Designator: OldDesignator=BAT3+ NewDesignator=TP8
+Change Component Designator: OldDesignator=BAT4+ NewDesignator=TP9
+Change Component Designator: OldDesignator=BAT5+ NewDesignator=TP10
+Change Component Designator: OldDesignator=EN NewDesignator=TP4
+Change Component Designator: OldDesignator=FLT NewDesignator=TP5
+Change Component Designator: OldDesignator=GND NewDesignator=TP3
+Change Component Designator: OldDesignator=TVS NewDesignator=CR1
+Change Component Designator: OldDesignator=USB_VBUS NewDesignator=TP1
+Added Pin To Net: NetName=GND Pin=C13-2
+Added Pin To Net: NetName=+5V_Protected Pin=CR1-1
+Added Pin To Net: NetName=GND Pin=R3-2
+Added Pin To Net: NetName=GND Pin=TP1-1
+Added Pin To Net: NetName=GND Pin=U1-3
+Added Pin To Net: NetName=GND Pin=U1-4
+Added Pin To Net: NetName=NetJ1_A9 Pin=J1-A9
+Added Pin To Net: NetName=NetJ1_A9 Pin=J1-B9
+Added Net: Name=NetJ1_A9
+Added Member To Class: ClassName=schematic_v2 Member=Component TP5 TP_1
+Added Member To Class: ClassName=schematic_v2 Member=Component U1 TPS259530DSGR

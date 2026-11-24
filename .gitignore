@@ -1,9 +1,13 @@
-# Python cache
-__pycache__/
-*.pyc
+#ignore __pycache__
+__pycache__/**
 
-# Wearable data
+#ignore wearable data files
 wearable_data/
+
+#ignore altium files
+pcb/wearable_v2/__Previews/**
+pcb/wearable_v2/History/**
+pcb/wearable_v2/Project Logs for wearable_v2/**
 
 # Python virtual environment
 venv/

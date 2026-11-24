@@ -1,0 +1,481 @@
+<html>
+<head>
+<META http-equiv="Content-Type" content="text/html">
+<style type="text/css">
+		h1, h2, h3, h4, h5, h6 {
+			font-family : segoe ui;
+			color : black;
+			background-color : #EDE7D9;
+			padding: 0.3em;
+		}
+
+		h1 {
+			font-size: 1.2em;
+		}		
+
+		h2 {
+			font-size: 1.2em;
+		}
+
+		body {
+			font-family : segoe ui;
+		}
+
+		td, th {
+			padding: 0.5em;
+			text-align : left;
+			width: 10em;
+		}
+		th {
+			background-color : #EEEEEE;
+
+		}
+		th.column1, td.column1 {
+			text-align: left;
+			width : auto;
+		}
+		table {
+			width : 100%;
+			font-size: 0.9em;
+		}
+
+		.DRC_summary_header {
+			padding-bottom : 0.1em;
+			border : 0px solid black;
+			width: 100%;
+			align: left;
+		}
+
+		.DRC_summary_header_col1,
+		.DRC_summary_header_col2, 
+		.DRC_summary_header_col3 {
+			color : black;
+			font-size:100%;
+			padding : 0em;
+			padding-top : 0.2em;
+			padding-bottom 0.2em;
+			border : 0px solid black;
+			vertical-align: top;
+			text-align: left;
+		}
+
+		.DRC_summary_header_col1 {
+			font-weight: bold;
+			width: 9em;
+		}
+
+		.DRC_summary_header_col2 {
+			width: 0.1em;
+		
+		}
+
+		.DRC_summary_header_col3 {
+			width : auto;
+		}
+
+		.header_holder {
+		    Width = 100%;
+		    border = 0px solid green;
+		    padding = 0;
+		}
+
+
+		.front_matter, .front_matter_column1, .front_matter_column2, .front_matter_column3
+		{
+			left : 0;
+			top : 0;
+			padding: 0em;
+			padding-top : 0.1em;
+			border : 0px solid black;
+			width : 100%;
+			vertical-align: top;
+			text-align: left;
+		}
+
+		.front_matter_column1 {
+			width : 8em;
+			font-weight: bold;
+		}
+
+		.front_matter_column2 {
+			width: 0.1em;
+		}
+
+		.front_matter_column3 {
+			width : auto;
+		}
+
+		.total_column1, .total_column {
+			font-weight : bold;
+		}
+		.total_column1 {
+			text-align : left;
+		}
+		.warning, .error {
+			color : red;
+			font-weight : bold;
+		}
+		tr.onmouseout_odd {
+			background-color : #white;
+		}
+		tr.onmouseout_even { 
+			background-color : #FAFAFA;
+		}
+		tr.onmouseover_odd, tr.onmouseover_even { 
+			background-color : #EEEEEE;
+		} 
+		a:link, a:visited, .q a:link,.q a:active,.q {
+			color: #21489e; 
+		}
+		a:link.callback, a:visited.callback { 
+			color: #21489e;
+		}
+		a:link.customize, a:visited.customize {
+			color: #C0C0C0;
+			position: absolute; 
+			right: 10px;
+		}	
+		p.contents_level1 {
+			font-weight : bold;
+			font-size : 110%;
+			margin : 0.5em;
+		}
+		p.contents_level2 {
+			position : relative;
+			left : 20px;
+			margin : 0.5em;
+		}
+	</style><script type="text/javascript">
+		function coordToMils(coord) {
+			var number = coord / 10000;
+			
+			if (number != number.toFixed(3))
+				number = number.toFixed(3);
+
+			return number + 'mil'
+		}
+
+		function coordToMM(coord) {
+			var number = 0.0254 * coord / 10000;
+			
+			if (number != number.toFixed(4))
+				number = number.toFixed(4);
+			
+			return number + 'mm'
+		}
+	
+		function convertCoord(coordNode, units) {
+			for (var i = 0; i < coordNode.childNodes.length; i++) {
+				coordNode.removeChild(coordNode.childNodes[i]);
+			}
+
+			var coord = coordNode.getAttribute('value');
+			if (coord != null) {
+				if (units == 'mm') {
+					textNode = document.createTextNode(coordToMM(coord));
+					coordNode.appendChild(textNode);
+				} else if (units == 'mil') {
+					textNode = document.createTextNode(coordToMils(coord));		
+					coordNode.appendChild(textNode);	
+				}
+			}
+		}
+	
+		function convertUnits(unitNode, units) {
+			for (var i = 0; i < unitNode.childNodes.length; i++) {
+				unitNode.removeChild(unitNode.childNodes[i]);		
+			}
+		
+			textNode = document.createTextNode(units); 
+			unitNode.appendChild(textNode);
+		}
+	
+		function changeUnits(radio_input, units) {
+			if (radio_input.checked) {
+			
+				var elements = document.getElementsByName('coordinate');
+				if (elements) {
+					for (var i = 0; i < elements.length; i++) {
+						convertCoord(elements[i], units);
+					}
+				}
+	
+				var elements = document.getElementsByName('units');
+				if (elements) {
+					for (var i = 0; i < elements.length; i++) {
+						convertUnits(elements[i], units);
+					}
+				}
+			}
+		}
+	</script><title>Design Rule Verification Report</title>
+</head>
+<body onload=""><img ALT="Altium" src="
+			file://D:\Altium Designer\Templates\AD_logo.png
+		"><h1>Design Rule Verification Report</h1>
+<table class="header_holder">
+<td class="column1">
+<table class="front_matter">
+<tr class="front_matter">
+<td class="front_matter_column1">Date:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3">11/24/2026</td>
+</tr>
+<tr class="front_matter">
+<td class="front_matter_column1">Time:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3">1:07:28 PM</td>
+</tr>
+<tr class="front_matter">
+<td class="front_matter_column1">Elapsed Time:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3">00:00:01</td>
+</tr>
+<tr class="front_matter">
+<td class="front_matter_column1">Filename:</td>
+<td class="front_matter_column2"></td>
+<td class="front_matter_column3"><a href="file:///C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc" class="file"><acronym title="C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc">C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc</acronym></a></td>
+</tr>
+</table>
+</td>
+<td class="column2">
+<table class="DRC_summary_header">
+<tr>
+<td class="DRC_summary_header_col1">Warnings:</td>
+<td class="DRC_summary_header_col2"></td>
+<td class="DRC_summary_header_col3">0</td></tr>
+<tr>
+<td class="DRC_summary_header_col1">Rule Violations:</td>
+<td class="DRC_summary_header_col2"></td>
+<td class="DRC_summary_header_col3" style="color : red">39</td></tr>
+</table>
+</td>
+</table><a name="ID4PMW0GH3WT33KHLFMCHK5NMNHKAMROP0AZFWFDM4OI0FOCE5FQ1B"><h2>Summary</h2></a><table>
+<tr>
+<th class="column1">Warnings</th>
+<th class="column2">Count</th>
+</tr>
+<tr>
+<td style="font-weight : bold; text-align : right" class="column1">Total</td>
+<td style="font-weight : bold" class="column2">0</td>
+</tr>
+</table><br><table>
+<tr>
+<th class="column1">Rule Violations</th>
+<th class="column2">Count</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDBXXHVBU2YTYJEK1EVOLPNURIGNIGZV2IUBDVOKWFTYSLYKLYTKP">Clearance Constraint (Gap=8mil) (OnLayer('Bottom Layer')),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDXGJK14N2W5W2BC32C04P13LUXDGFM4IFEMCFGFMPDK5PUPFHOTXK">Clearance Constraint (Gap=8mil) (OnLayer('Top Layer')),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDYXZ4LR42FL10OXFPNKMKOATCTJN3LUV0TORHMJJMLCI3HCVU1JO">Clearance Constraint (Gap=10mil) (All),(All)</a></td>
+<td class="column2">16</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#ID4MCMNPXX23GTPUYJ5BWBG3IXVPOJRWM5WGEBXLFZN5PQTWNKQJLP">Clearance Constraint (Gap=10mil) (All),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDUNRDUPPCVYQ2CPZ3OKXW15V4NPAD5CHAYHHHBIJNBUXAHEZKTJPO">Short-Circuit Constraint (Allowed=No) (All),(All)</a></td>
+<td class="column2">8</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDAVANRHGVFSZAI43F42QQ2YLQJBLOPCPJYOCUVPONXK4WYEG15EVK">Un-Routed Net Constraint ( (All) )</a></td>
+<td class="column2">3</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDM0MY4LF3IWI3HZJUU0CGBIMXBKIYRIJMKYC4INMHSGEL2AU4I4IH">Modified Polygon (Allow modified: No), (Allow shelved: No)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#ID5FDVZVH5PMASIOICNC04AEXHAB1WL1X5ZBT0NAJNON50GL3NPTJE">Width Constraint (Min=3.5mil) (Max=100mil) (Preferred=15mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDWTCPK5PFZWF2MOEIB2QZLAJ5QHK5NME4SNVPNVM211F35L524W4J">Routing Topology Rule(Topology=Shortest) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDXZ0EWARAWKVZP2H5MCSNFMLAPGWPV4ULFRQTSCK1ZS2K4SWHMGDL">Power Plane Connect Rule(Relief Connect )(Expansion=20mil) (Conductor Width=10mil) (Air Gap=10mil) (Entries=4) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDIATVIPRW10HGLEO2LCAHIYNFMHX5IJNLB43FLDE11ZP3KEDWJ0AP">Minimum Annular Ring (Minimum=5.118mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDHNRI1MG54YADP1LGNGM5PHDNMPI25ZAT2SRUFD25PFIOQ40KELJ">Hole Size Constraint (Min=7.874mil) (Max=248.031mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDPFE3PVS0ZVPGFKE1ICCDUCUPULLWTXPB4M1PYOEAHD1ELTCKY3HK">Hole To Hole Clearance (Gap=10mil) (All),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDWE5PNOBTPSKNCZ425BEMOGI3LBUGI1EWTEQWI1KO54ROX5XE3A5M">Minimum Solder Mask Sliver (Gap=3.937mil) (All),(All)</a></td>
+<td class="column2">12</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#ID1FBZBUURHBRKKTBOAZPBGM1X0CNUHW0VB0PELPBEGBXKODV510RL">Silk To Solder Mask (Clearance=3.937mil) (IsPad),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDU5XKUMMII5WGDYRN00ABIWACRFBARP2HGB4LYUBC5KK33WDRHBAH">Silk to Silk (Clearance=3.937mil) (All),(All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDHTF3GGPRLXJAFCTW03LQSKS5THKVIUS2KG03ICDV2OPUT0JVXOAI">Net Antennae (Tolerance=0mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="#IDQM0JKWUERZ2FGXSSFRMFVBWE4OWEWHXHF104KRE2N3B1OYH2WDRH">Board Clearance Constraint (Gap=0mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="#IDWRRCFVCR41MNPNRHIDGKHON2VHYNQ1QRO4YB4JFNXCMS3LYLTHSK">Height Constraint (Min=0mil) (Max=1000mil) (Prefered=500mil) (All)</a></td>
+<td class="column2">0</td>
+</tr>
+<tr>
+<td style="font-weight : bold; text-align : right" class="column1">Total</td>
+<td style="font-weight : bold" class="column2">39</td>
+</tr>
+</table><br><a name="IDYXZ4LR42FL10OXFPNKMKOATCTJN3LUV0TORHMJJMLCI3HCVU1JO"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Clearance Constraint (Gap=10mil) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5425.333mil|Location2.X=5429.667mil|Location1.Y=2439.487mil|Location2.Y=2443.82mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5425.333mil|Location2.X=5429.667mil|Location1.Y=2439.487mil|Location2.Y=2443.82mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-5(1796.496mil,726.811mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5425.333mil|Location2.X=5429.667mil|Location1.Y=2465.077mil|Location2.Y=2469.411mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5425.333mil|Location2.X=5429.667mil|Location1.Y=2465.077mil|Location2.Y=2469.411mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-6(1796.496mil,752.402mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5425.333mil|Location2.X=5429.667mil|Location1.Y=2490.668mil|Location2.Y=2495.001mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5425.333mil|Location2.X=5429.667mil|Location1.Y=2490.668mil|Location2.Y=2495.001mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-7(1796.496mil,777.992mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5421.928mil|Location2.X=5426.261mil|Location1.Y=2515.53mil|Location2.Y=2519.863mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5421.928mil|Location2.X=5426.261mil|Location1.Y=2515.53mil|Location2.Y=2519.863mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-8(1796.496mil,803.583mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2429.436mil|Location2.Y=2434.186mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2429.436mil|Location2.Y=2434.186mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Track (1796.496mil,726.811mil)(1848.504mil,726.811mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2455.027mil|Location2.Y=2459.777mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2455.027mil|Location2.Y=2459.777mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Track (1796.496mil,752.402mil)(1848.504mil,752.402mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2480.617mil|Location2.Y=2485.367mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2480.617mil|Location2.Y=2485.367mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Track (1796.496mil,777.992mil)(1848.504mil,777.992mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2506.208mil|Location2.Y=2510.958mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5426.623mil|Location2.X=5431.373mil|Location1.Y=2506.208mil|Location2.Y=2510.958mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Track (1796.496mil,803.583mil)(1848.504mil,803.583mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5495.333mil|Location2.X=5499.667mil|Location1.Y=2496.574mil|Location2.Y=2500.907mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5495.333mil|Location2.X=5499.667mil|Location1.Y=2496.574mil|Location2.Y=2500.907mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-5(1848.504mil,803.583mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5495.333mil|Location2.X=5499.667mil|Location1.Y=2470.983mil|Location2.Y=2475.316mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5495.333mil|Location2.X=5499.667mil|Location1.Y=2470.983mil|Location2.Y=2475.316mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-6(1848.504mil,777.992mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5495.333mil|Location2.X=5499.667mil|Location1.Y=2445.392mil|Location2.Y=2449.726mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5495.333mil|Location2.X=5499.667mil|Location1.Y=2445.392mil|Location2.Y=2449.726mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-7(1848.504mil,752.402mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5498.739mil|Location2.X=5503.072mil|Location1.Y=2420.53mil|Location2.Y=2424.863mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5498.739mil|Location2.X=5503.072mil|Location1.Y=2420.53mil|Location2.Y=2424.863mil|Absolute=True">Clearance Constraint: (Collision &lt; 5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-8(1848.504mil,726.811mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2429.436mil|Location2.Y=2434.186mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2429.436mil|Location2.Y=2434.186mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Track (1796.496mil,726.811mil)(1848.504mil,726.811mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2455.027mil|Location2.Y=2459.777mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2455.027mil|Location2.Y=2459.777mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Track (1796.496mil,752.402mil)(1848.504mil,752.402mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2480.617mil|Location2.Y=2485.367mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2480.617mil|Location2.Y=2485.367mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Track (1796.496mil,777.992mil)(1848.504mil,777.992mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2506.208mil|Location2.Y=2510.958mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5493.627mil|Location2.X=5498.377mil|Location1.Y=2506.208mil|Location2.Y=2510.958mil|Absolute=True">Clearance Constraint: (2.996mil &lt; 3.5mil) Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Track (1796.496mil,803.583mil)(1848.504mil,803.583mil) on Top Copper </acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDUNRDUPPCVYQ2CPZ3OKXW15V4NPAD5CHAYHHHBIJNBUXAHEZKTJPO"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Short-Circuit Constraint (Allowed=No) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.667mil|Location2.X=5436.927mil|Location1.Y=2421.045mil|Location2.Y=2443.305mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.667mil|Location2.X=5436.927mil|Location1.Y=2421.045mil|Location2.Y=2443.305mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-5(1796.496mil,726.811mil) on Top Copper Location : [X = 5425.797mil][Y = 2432.175mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.309mil|Location2.X=5437.286mil|Location1.Y=2445.913mil|Location2.Y=2468.89mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.309mil|Location2.X=5437.286mil|Location1.Y=2445.913mil|Location2.Y=2468.89mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-6(1796.496mil,752.402mil) on Top Copper Location : [X = 5425.797mil][Y = 2457.402mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.309mil|Location2.X=5437.286mil|Location1.Y=2471.503mil|Location2.Y=2494.481mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.309mil|Location2.X=5437.286mil|Location1.Y=2471.503mil|Location2.Y=2494.481mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-7(1796.496mil,777.992mil) on Top Copper Location : [X = 5425.797mil][Y = 2482.992mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.667mil|Location2.X=5436.927mil|Location1.Y=2497.088mil|Location2.Y=2519.349mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5414.667mil|Location2.X=5436.927mil|Location1.Y=2497.088mil|Location2.Y=2519.349mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS1-(1750mil,765.197mil) on Top Copper And Pad NMOS1-8(1796.496mil,803.583mil) on Top Copper Location : [X = 5425.797mil][Y = 2508.218mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5488.073mil|Location2.X=5510.333mil|Location1.Y=2497.088mil|Location2.Y=2519.349mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5488.073mil|Location2.X=5510.333mil|Location1.Y=2497.088mil|Location2.Y=2519.349mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-5(1848.504mil,803.583mil) on Top Copper Location : [X = 5499.203mil][Y = 2508.218mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5487.714mil|Location2.X=5510.691mil|Location1.Y=2471.503mil|Location2.Y=2494.481mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5487.714mil|Location2.X=5510.691mil|Location1.Y=2471.503mil|Location2.Y=2494.481mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-6(1848.504mil,777.992mil) on Top Copper Location : [X = 5499.203mil][Y = 2482.992mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5487.714mil|Location2.X=5510.691mil|Location1.Y=2445.913mil|Location2.Y=2468.89mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5487.714mil|Location2.X=5510.691mil|Location1.Y=2445.913mil|Location2.Y=2468.89mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-7(1848.504mil,752.402mil) on Top Copper Location : [X = 5499.203mil][Y = 2457.402mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5488.073mil|Location2.X=5510.333mil|Location1.Y=2421.045mil|Location2.Y=2443.305mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5488.073mil|Location2.X=5510.333mil|Location1.Y=2421.045mil|Location2.Y=2443.305mil|Absolute=True">Short-Circuit Constraint: Between Pad NMOS2-(1895mil,765.197mil) on Top Copper And Pad NMOS2-8(1848.504mil,726.811mil) on Top Copper Location : [X = 5499.203mil][Y = 2432.175mil]</acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDAVANRHGVFSZAI43F42QQ2YLQJBLOPCPJYOCUVPONXK4WYEG15EVK"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Un-Routed Net Constraint ( (All) )</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5423.095mil|Location2.X=5449.898mil|Location1.Y=2420.969mil|Location2.Y=2468.244mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5423.095mil|Location2.X=5449.898mil|Location1.Y=2420.969mil|Location2.Y=2468.244mil|Absolute=True">Un-Routed Net Constraint: Net NetNMOS1_5 Between Pad NMOS1-5(1796.496mil,726.811mil) on Top Copper And Pad NMOS1-6(1796.496mil,752.402mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5423.095mil|Location2.X=5449.898mil|Location1.Y=2446.559mil|Location2.Y=2493.835mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5423.095mil|Location2.X=5449.898mil|Location1.Y=2446.559mil|Location2.Y=2493.835mil|Absolute=True">Un-Routed Net Constraint: Net NetNMOS1_5 Between Pad NMOS1-6(1796.496mil,752.402mil) on Top Copper And Pad NMOS1-7(1796.496mil,777.992mil) on Top Copper </acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5423.095mil|Location2.X=5449.898mil|Location1.Y=2472.15mil|Location2.Y=2519.425mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5423.095mil|Location2.X=5449.898mil|Location1.Y=2472.15mil|Location2.Y=2519.425mil|Absolute=True">Un-Routed Net Constraint: Net NetNMOS1_5 Between Pad NMOS1-7(1796.496mil,777.992mil) on Top Copper And Pad NMOS1-8(1796.496mil,803.583mil) on Top Copper </acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br><a name="IDWE5PNOBTPSKNCZ425BEMOGI3LBUGI1EWTEQWI1KO54ROX5XE3A5M"><table>
+<tr>
+<th style="text-align : left" colspan="1" class="rule">Minimum Solder Mask Sliver (Gap=3.937mil) (All),(All)</th>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5307.509mil|Location2.X=5312.696mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5307.509mil|Location2.X=5312.696mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS1-1(1683.504mil,803.583mil) on Top Copper And Pad NMOS1-2(1683.504mil,777.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5307.509mil|Location2.X=5312.696mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5307.509mil|Location2.X=5312.696mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS1-2(1683.504mil,777.992mil) on Top Copper And Pad NMOS1-3(1683.504mil,752.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5307.509mil|Location2.X=5312.696mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5307.509mil|Location2.X=5312.696mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS1-3(1683.504mil,752.402mil) on Top Copper And Pad NMOS1-4(1683.504mil,726.811mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5420.501mil|Location2.X=5425.688mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5420.501mil|Location2.X=5425.688mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS1-5(1796.496mil,726.811mil) on Top Copper And Pad NMOS1-6(1796.496mil,752.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5420.501mil|Location2.X=5425.688mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5420.501mil|Location2.X=5425.688mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS1-6(1796.496mil,752.402mil) on Top Copper And Pad NMOS1-7(1796.496mil,777.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5420.501mil|Location2.X=5425.688mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5420.501mil|Location2.X=5425.688mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS1-7(1796.496mil,777.992mil) on Top Copper And Pad NMOS1-8(1796.496mil,803.583mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5612.304mil|Location2.X=5617.491mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5612.304mil|Location2.X=5617.491mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS2-1(1961.496mil,726.811mil) on Top Copper And Pad NMOS2-2(1961.496mil,752.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5612.304mil|Location2.X=5617.491mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5612.304mil|Location2.X=5617.491mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS2-2(1961.496mil,752.402mil) on Top Copper And Pad NMOS2-3(1961.496mil,777.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5612.304mil|Location2.X=5617.491mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5612.304mil|Location2.X=5617.491mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS2-3(1961.496mil,777.992mil) on Top Copper And Pad NMOS2-4(1961.496mil,803.583mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5499.312mil|Location2.X=5504.499mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5499.312mil|Location2.X=5504.499mil|Location1.Y=2493.194mil|Location2.Y=2498.381mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS2-5(1848.504mil,803.583mil) on Top Copper And Pad NMOS2-6(1848.504mil,777.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_odd" onmouseover="className = 'onmouseover_odd'" onmouseout="className = 'onmouseout_odd'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5499.312mil|Location2.X=5504.499mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5499.312mil|Location2.X=5504.499mil|Location1.Y=2467.603mil|Location2.Y=2472.79mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS2-6(1848.504mil,777.992mil) on Top Copper And Pad NMOS2-7(1848.504mil,752.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+<tr class="onmouseout_even" onmouseover="className = 'onmouseover_even'" onmouseout="className = 'onmouseout_even'">
+<td class="column1"><a href="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5499.312mil|Location2.X=5504.499mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True" class="callback"><acronym title="dxpprocess://PCB:Zoom?document=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc;viewname=PCBEditor;Action=AREA_DYNAMICZOOM|Location1.X=5499.312mil|Location2.X=5504.499mil|Location1.Y=2442.013mil|Location2.Y=2447.2mil|Absolute=True">Minimum Solder Mask Sliver Constraint: (3.906mil &lt; 3.937mil) Between Pad NMOS2-7(1848.504mil,752.402mil) on Top Copper And Pad NMOS2-8(1848.504mil,726.811mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]</acronym></a><br></td>
+</tr>
+</table></a><hr color="#EEEEEE"><a href="#top" style="font-size: 0.9em">Back to top</a><br><br></body>
+</html>
