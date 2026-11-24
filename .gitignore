@@ -1,3 +1,6 @@
+#ignore __pycache__
+__pycache__/**
+
 #ignore wearable data files
 wearable_data/
 
