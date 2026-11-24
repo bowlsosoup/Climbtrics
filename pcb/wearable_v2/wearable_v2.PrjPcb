@@ -84,23 +84,6 @@ GenerateClassCluster=0
 DocumentUniqueId=REPCSBDJ
 
 [Document3]
-DocumentPath=PCB_v2.PcbDoc
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=UGMYONNT
-
-[Document4]
 DocumentPath=power.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -117,7 +100,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=XZMUZPLK
 
-[Document5]
+[Document4]
 DocumentPath=..\components_2\MMC5983MA\Altium\MMC5983MA\MMC5983MA.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -134,7 +117,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document6]
+[Document5]
 DocumentPath=..\components_2\MMC5983MA\Altium\MMC5983MA\MMC5983MA.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -151,7 +134,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RBCCAZIB
 
-[Document7]
+[Document6]
 DocumentPath=..\components_2\Pogo\PogoFemale-3Pin.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -168,7 +151,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LBGEKIQD
 
-[Document8]
+[Document7]
 DocumentPath=..\components_2\Pogo\PogoFemale-3Pin.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -185,7 +168,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document9]
+[Document8]
 DocumentPath=..\components_2\AD8236ARMZ_R7\AD8236ARMZ-R7.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -202,7 +185,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document10]
+[Document9]
 DocumentPath=..\components_2\AD8236ARMZ_R7\AD8236ARMZ-R7.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -219,7 +202,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document11]
+[Document10]
 DocumentPath=..\components_2\AD8617ARMZ_REEL\AD8617ARMZ-REEL.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -236,7 +219,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document12]
+[Document11]
 DocumentPath=..\components_2\AD8617ARMZ_REEL\AD8617ARMZ-REEL.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -253,7 +236,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document13]
+[Document12]
 DocumentPath=..\components_2\AD8619ARUZ_REEL\AD8619ARUZ-REEL\AD8619ARUZ-REEL.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -270,7 +253,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document14]
+[Document13]
 DocumentPath=..\components_2\AD8619ARUZ_REEL\AD8619ARUZ-REEL\SOP65P640X120-14N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -287,7 +270,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=NJAPLNHX
 
-[Document15]
+[Document14]
 DocumentPath=..\components_2\BAS16J_135\Altium\BAS16J-135\BAS16J,135.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -304,7 +287,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=YKUWSBIT
 
-[Document16]
+[Document15]
 DocumentPath=..\components_2\BAS16J_135\Altium\BAS16J-135\BAS16J,135.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -321,7 +304,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document17]
+[Document16]
 DocumentPath=..\components_2\BQ29700DSER\BQ29700DSER\BQ29700DSER.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -338,7 +321,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=FTOMJDCB
 
-[Document18]
+[Document17]
 DocumentPath=..\components_2\BQ29700DSER\BQ29700DSER\SON50P150X150X80-6N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -355,7 +338,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=NHOVECXC
 
-[Document19]
+[Document18]
 DocumentPath=..\components_2\CSD16406Q3\CSD16406Q3.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -372,7 +355,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CACRACGI
 
-[Document20]
+[Document19]
 DocumentPath=..\components_2\CSD16406Q3\TRANS_CSD16406Q3.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -389,7 +372,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CYPJEKWR
 
-[Document21]
+[Document20]
 DocumentPath=..\components_2\esp32-c3-xiao\113991054\113991054.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -406,7 +389,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document22]
+[Document21]
 DocumentPath=..\components_2\esp32-c3-xiao\113991054\MODULE_113991054.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -423,7 +406,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document23]
+[Document22]
 DocumentPath=..\components_2\IMU_LSM6DSO32TR\IMU_LSM6DSO32TR.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -440,7 +423,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=HBXNHHJN
 
-[Document24]
+[Document23]
 DocumentPath=..\components_2\IMU_LSM6DSO32TR\IMU_LSM6DSO32TR.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -457,7 +440,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=FKSKHNWG
 
-[Document25]
+[Document24]
 DocumentPath=..\components_2\LTST_C190GKT\LTST-C190GKT\LEDM1608X80.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -474,7 +457,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=GNXGXSDP
 
-[Document26]
+[Document25]
 DocumentPath=..\components_2\LTST_C190GKT\LTST-C190GKT\LTST-C190GKT.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -491,7 +474,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LSCLJQHT
 
-[Document27]
+[Document26]
 DocumentPath=..\components_2\TC33X_2_103E\Altium\TC33X-2-103E\TC33X-2-103E.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -508,7 +491,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document28]
+[Document27]
 DocumentPath=..\components_2\TC33X_2_103E\Altium\TC33X-2-103E\TC33X-2-103E.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -525,7 +508,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document29]
+[Document28]
 DocumentPath=..\components_2\TLV75525PDBVR\Altium\TLV75525PDBVR\TLV75525PDBVR.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -542,7 +525,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=KOPNTNJH
 
-[Document30]
+[Document29]
 DocumentPath=..\components_2\TLV75525PDBVR\Altium\TLV75525PDBVR\TLV75525PDBVR.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -559,7 +542,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=KVWAPDQJ
 
-[Document31]
+[Document30]
 DocumentPath=..\components_2\ES5S001JFAR5500\Altium\ES5S001JFAR5500\ES5S001JFAR5500.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -576,7 +559,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=JTKFYQJV
 
-[Document32]
+[Document31]
 DocumentPath=..\components_2\ES5S001JFAR5500\Altium\ES5S001JFAR5500\ES5S001JFAR5500.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -593,7 +576,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document33]
+[Document32]
 DocumentPath=..\components_2\435171014816\435171014816\435171014816.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -610,7 +593,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=TRNHDLMG
 
-[Document34]
+[Document33]
 DocumentPath=..\components_2\435171014816\435171014816\435171014816.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -627,7 +610,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=TPPOXJYP
 
-[Document35]
+[Document34]
 DocumentPath=..\components_2\RC0603FR_073K3L\RC0603FR-073K3L\RC0603FR-073K3L.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -644,7 +627,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=VJHGMCAI
 
-[Document36]
+[Document35]
 DocumentPath=..\components_2\RC0603FR_073K3L\RC0603FR-073K3L\RESC1607X60N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -661,8 +644,8 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document37]
-DocumentPath=..\components_2\JS202011SCQN\JS202011SCQN\JS202011SCQN.SchLib
+[Document36]
+DocumentPath=..\components_2\JS202011JCQN\JS202011JCQN\JS202011JCQN.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
 AnnotationIndexControlEnabled=0
@@ -676,10 +659,27 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=KMGRPYHS
+DocumentUniqueId=XEXSVUDE
+
+[Document37]
+DocumentPath=..\components_2\JS202011JCQN\JS202011JCQN\SW_JS202011JCQN.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=IEQXYMAJ
 
 [Document38]
-DocumentPath=..\components_2\JS202011SCQN\JS202011SCQN\SW_JS202011SCQN.PcbLib
+DocumentPath=PCB_v2.PcbDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
 AnnotationIndexControlEnabled=0
@@ -693,17 +693,81 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=UWMXFAYV
+DocumentUniqueId=YBICHNIT
 
 [GeneratedDocument1]
 DocumentPath=Project Outputs for wearable_v2\Design Rule Check - PCB_v2.html
 DItemRevisionGUID=
 
 [GeneratedDocument2]
-DocumentPath=PCB_v2 11-23-2026 11-02-57 PM.WAS
+DocumentPath=Project Outputs for wearable_v2\PCB_v2-Plated.TXT
 DItemRevisionGUID=
 
 [GeneratedDocument3]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.DRR
+DItemRevisionGUID=
+
+[GeneratedDocument4]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.EXTREP
+DItemRevisionGUID=
+
+[GeneratedDocument5]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.G1
+DItemRevisionGUID=
+
+[GeneratedDocument6]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.G2
+DItemRevisionGUID=
+
+[GeneratedDocument7]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GBL
+DItemRevisionGUID=
+
+[GeneratedDocument8]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GBO
+DItemRevisionGUID=
+
+[GeneratedDocument9]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GBP
+DItemRevisionGUID=
+
+[GeneratedDocument10]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GBS
+DItemRevisionGUID=
+
+[GeneratedDocument11]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GM
+DItemRevisionGUID=
+
+[GeneratedDocument12]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GTL
+DItemRevisionGUID=
+
+[GeneratedDocument13]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GTO
+DItemRevisionGUID=
+
+[GeneratedDocument14]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GTP
+DItemRevisionGUID=
+
+[GeneratedDocument15]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.GTS
+DItemRevisionGUID=
+
+[GeneratedDocument16]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.LDP
+DItemRevisionGUID=
+
+[GeneratedDocument17]
+DocumentPath=Project Outputs for wearable_v2\PCB_v2.REP
+DItemRevisionGUID=
+
+[GeneratedDocument18]
+DocumentPath=PCB_v2 11-23-2026 11-02-57 PM.WAS
+DItemRevisionGUID=
+
+[GeneratedDocument19]
 DocumentPath=PCB_v2 11-23-2026 11-03-40 PM.WAS
 DItemRevisionGUID=
 
@@ -927,22 +991,21 @@ Name=Fabrication Outputs
 Description=
 TargetPrinter=Microsoft Print to PDF
 PrinterOptions=Record=PrinterOptions|Copies=1|Duplex=1|TrueTypeOptions=3|Collate=1|PrintJobKind=1|PrintWhat=1
-OutputType1=Board Stack Report
-OutputName1=Report Board Stack
+OutputType1=CompositeDrill
+OutputName1=Composite Drill Drawing
 OutputDocumentPath1=
-OutputVariantName1=
+OutputVariantName1=[No Variations]
 OutputDefault1=0
 PageOptions1=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
-OutputType2=CompositeDrill
-OutputName2=Composite Drill Drawing
+OutputType2=Gerber X2
+OutputName2=Gerber X2 Files
 OutputDocumentPath2=
 OutputVariantName2=[No Variations]
 OutputDefault2=0
-PageOptions2=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
-OutputType3=Drill
-OutputName3=Drill Drawing/Guides
+OutputType3=Board Stack Report
+OutputName3=Report Board Stack
 OutputDocumentPath3=
-OutputVariantName3=[No Variations]
+OutputVariantName3=
 OutputDefault3=0
 PageOptions3=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
 OutputType4=Final
@@ -951,43 +1014,52 @@ OutputDocumentPath4=
 OutputVariantName4=[No Variations]
 OutputDefault4=0
 PageOptions4=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
-OutputType5=Gerber
-OutputName5=Gerber Files
+OutputType5=Drill
+OutputName5=Drill Drawing/Guides
 OutputDocumentPath5=
 OutputVariantName5=[No Variations]
 OutputDefault5=0
-OutputType6=Gerber X2
-OutputName6=Gerber X2 Files
+PageOptions5=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
+OutputType6=Mask
+OutputName6=Solder/Paste Mask Prints
 OutputDocumentPath6=
 OutputVariantName6=[No Variations]
 OutputDefault6=0
-OutputType7=Mask
-OutputName7=Solder/Paste Mask Prints
+PageOptions6=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
+OutputType7=NC Drill
+OutputName7=NC Drill Files
 OutputDocumentPath7=
-OutputVariantName7=[No Variations]
+OutputVariantName7=
 OutputDefault7=0
-PageOptions7=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
-OutputType8=NC Drill
-OutputName8=NC Drill Files
+Configuration7_Name1=ForceUpdateSettings
+Configuration7_Item1=False
+Configuration7_Name2=OutputConfigurationParameter1
+Configuration7_Item2=BoardEdgeRoutToolDia=2000000|GenerateBoardEdgeRout=False|GenerateDrilledSlotsG85=False|GenerateEIADrillFile=False|GenerateSeparatePlatedNonPlatedFiles=True|GenerateSeparateViaTypeFiles=False|GenerateToolsByDrillSymbols=False|NumberOfDecimals=5|NumberOfUnits=2|OptimizeChangeLocationCommands=True|OriginPosition=Absolute|Record=DrillView|Units=Imperial|ZeroesMode=KeepLeadingAndTrailingZeroes|DocumentPath=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc
+OutputType8=ODB
+OutputName8=ODB++ Files
 OutputDocumentPath8=
-OutputVariantName8=
+OutputVariantName8=[No Variations]
 OutputDefault8=0
-OutputType9=ODB
-OutputName9=ODB++ Files
+OutputType9=Plane
+OutputName9=Power-Plane Prints
 OutputDocumentPath9=
 OutputVariantName9=[No Variations]
 OutputDefault9=0
-OutputType10=Plane
-OutputName10=Power-Plane Prints
+PageOptions9=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
+OutputType10=Test Points
+OutputName10=Test Point Report
 OutputDocumentPath10=
-OutputVariantName10=[No Variations]
+OutputVariantName10=
 OutputDefault10=0
-PageOptions10=Record=PageOptions|CenterHorizontal=True|CenterVertical=True|PrintScale=1.00|XCorrection=1.00|YCorrection=1.00|PrintKind=1|BorderSize=5000000|LeftOffset=0|BottomOffset=0|Orientation=2|PaperLength=1000|PaperWidth=1000|Scale=100|PaperSource=7|PrintQuality=-3|MediaType=1|DitherType=10|PrintScaleMode=1|PaperKind=Letter|PaperIndex=1
-OutputType11=Test Points
-OutputName11=Test Point Report
+OutputType11=Gerber
+OutputName11=Gerber Files
 OutputDocumentPath11=
-OutputVariantName11=
+OutputVariantName11=[No Variations]
 OutputDefault11=0
+Configuration11_Name1=ForceUpdateSettings
+Configuration11_Item1=False
+Configuration11_Name2=OutputConfigurationParameter1
+Configuration11_Item2=AddToAllLayerClasses.Set= |AddToAllPlots.Set=SerializeLayerHash.Version~2,ClassName~TPlotLayerStateArray|BoardID=YBICHNIT|CentrePlots=False|DrillDrawingSymbol=GraphicsSymbol|DrillDrawingSymbolSize=500000|EmbeddedApertures=True|FilmBorderSize=10000000|FilmXSize=200000000|FilmYSize=160000000|FlashAllFills=False|FlashPadShapes=True|G54OnApertureChange=False|GenerateDRCRulesFile=False|GenerateDRCRulesFile=False|GenerateReliefShapes=True|GenerateReports=True|GerberUnit=Metric|GerberUnit=Metric|IncludeUnconnectedMidLayerPads=True|LayerClassesMirror.Set= |LayerClassesPlot.Set= |LeadingAndTrailingZeroesMode=SuppressLeadingZeroes|MaxApertureSize=2500000|MergePadAndRegion=False|MinusApertureTolerance=50|MinusApertureTolerance=50|Mirror.Set=SerializeLayerHash.Version~2,ClassName~TPlotLayerStateArray|MirrorDrillDrawingPlots=False|MirrorDrillGuidePlots=False|NoRegularPolygons=False|NumberOfDecimals=4|NumberOfDecimals=4|OptimizeChangeLocationCommands=True|OptimizeChangeLocationCommands=True|OriginPosition=Relative|OutputFormat=Different|Panelize=False|Plot.Set=SerializeLayerHash.Version~2,ClassName~TPlotLayerStateArray,16777217~1,16777219~1,16777221~1,16842751~1,16973830~1,16973831~1,16973834~1,16973835~1,16973832~1,16973833~1|PlotBoardProfile=True|PlotBoardProfileFileName= |PlotPositivePlaneLayers=False|PlotUsedDrillDrawingLayerPairs=False|PlotUsedDrillGuideLayerPairs=False|PlusApertureTolerance=50|PlusApertureTolerance=50|Record=GerberView|SoftwareArcs=False|Sorted=False|Sorted=False|UncheckPlotDrillDrawingLayerPair0_Backdrill=False|UncheckPlotDrillDrawingLayerPair0_Checked=False|UncheckPlotDrillDrawingLayerPair0_DrillType=Regular|UncheckPlotDrillDrawingLayerPair0_FileName= |UncheckPlotDrillDrawingLayerPair0_HighLayer=Bottom Layer|UncheckPlotDrillDrawingLayerPair0_LowLayer=Top Layer|UncheckPlotDrillGuideLayerPair0_Backdrill=False|UncheckPlotDrillGuideLayerPair0_Checked=False|UncheckPlotDrillGuideLayerPair0_DrillType=Regular|UncheckPlotDrillGuideLayerPair0_FileName= |UncheckPlotDrillGuideLayerPair0_HighLayer=Bottom Layer|UncheckPlotDrillGuideLayerPair0_LowLayer=Top Layer|DocumentPath=C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc
 
 [OutputGroup6]
 Name=Report Outputs
@@ -1626,6 +1698,126 @@ SelectedOnly=0
 UpdateVariants=1
 UpdateToLatestRevision=1
 PartTypes=0
+ComponentLibIdentifierKind0=Library Name And Type
+ComponentLibraryIdentifier0=113991054.SchLib
+ComponentDesignItemID0=113991054
+ComponentSymbolReference0=113991054
+ComponentUpdate0=1
+ComponentIsDeviceSheet0=0
+ComponentLibIdentifierKind1=Library Name And Type
+ComponentLibraryIdentifier1=435171014816.SchLib
+ComponentDesignItemID1=435171014816
+ComponentSymbolReference1=435171014816
+ComponentUpdate1=1
+ComponentIsDeviceSheet1=0
+ComponentLibIdentifierKind2=Library Name And Type
+ComponentLibraryIdentifier2=AD8236ARMZ-R7.SchLib
+ComponentDesignItemID2=AD8236ARMZ-R7
+ComponentSymbolReference2=AD8236ARMZ-R7
+ComponentUpdate2=1
+ComponentIsDeviceSheet2=0
+ComponentLibIdentifierKind3=Library Name And Type
+ComponentLibraryIdentifier3=AD8617ARMZ-REEL.SchLib
+ComponentDesignItemID3=AD8617ARMZ-REEL
+ComponentSymbolReference3=AD8617ARMZ-REEL
+ComponentUpdate3=1
+ComponentIsDeviceSheet3=0
+ComponentLibIdentifierKind4=Library Name And Type
+ComponentLibraryIdentifier4=AD8619ARUZ-REEL.SchLib
+ComponentDesignItemID4=AD8619ARUZ-REEL
+ComponentSymbolReference4=AD8619ARUZ-REEL
+ComponentUpdate4=1
+ComponentIsDeviceSheet4=0
+ComponentLibIdentifierKind5=Library Name And Type
+ComponentLibraryIdentifier5=BAS16J,135.SchLib
+ComponentDesignItemID5=BAS16J,135
+ComponentSymbolReference5=BAS16J,135
+ComponentUpdate5=1
+ComponentIsDeviceSheet5=0
+ComponentLibIdentifierKind6=Library Name And Type
+ComponentLibraryIdentifier6=BQ29700DSER.SchLib
+ComponentDesignItemID6=BQ29700DSER
+ComponentSymbolReference6=BQ29700DSER
+ComponentUpdate6=1
+ComponentIsDeviceSheet6=0
+ComponentLibIdentifierKind7=Library Name And Type
+ComponentLibraryIdentifier7=C0603C105K4RACTU.IntLib
+ComponentDesignItemID7=C0603C105K4RACTU
+ComponentSymbolReference7=C0603C105K4RACTU
+ComponentUpdate7=1
+ComponentIsDeviceSheet7=0
+ComponentLibIdentifierKind8=Library Name And Type
+ComponentLibraryIdentifier8=CSD16406Q3.SchLib
+ComponentDesignItemID8=CSD16406Q3
+ComponentSymbolReference8=CSD16406Q3
+ComponentUpdate8=1
+ComponentIsDeviceSheet8=0
+ComponentLibIdentifierKind9=Library Name And Type
+ComponentLibraryIdentifier9=ES5S001JFAR5500.SchLib
+ComponentDesignItemID9=ES5S001JFAR5500
+ComponentSymbolReference9=ES5S001JFAR5500
+ComponentUpdate9=1
+ComponentIsDeviceSheet9=0
+ComponentLibIdentifierKind10=Library Name And Type
+ComponentLibraryIdentifier10=IMU_LSM6DSO32TR.SchLib
+ComponentDesignItemID10=CMP-12177-000015-1
+ComponentSymbolReference10=CMP-12177-000015-1
+ComponentUpdate10=1
+ComponentIsDeviceSheet10=0
+ComponentLibIdentifierKind11=Library Name And Type
+ComponentLibraryIdentifier11=JS202011JCQN.SchLib
+ComponentDesignItemID11=JS202011JCQN
+ComponentSymbolReference11=JS202011JCQN
+ComponentUpdate11=1
+ComponentIsDeviceSheet11=0
+ComponentLibIdentifierKind12=Library Name And Type
+ComponentLibraryIdentifier12=LMV331W5-7.SchLib
+ComponentDesignItemID12=LMV331W5-7
+ComponentSymbolReference12=LMV331W5-7
+ComponentUpdate12=1
+ComponentIsDeviceSheet12=0
+ComponentLibIdentifierKind13=Library Name And Type
+ComponentLibraryIdentifier13=LTST-C190GKT.SchLib
+ComponentDesignItemID13=LTST-C190GKT
+ComponentSymbolReference13=LTST-C190GKT
+ComponentUpdate13=1
+ComponentIsDeviceSheet13=0
+ComponentLibIdentifierKind14=Library Name And Type
+ComponentLibraryIdentifier14=MMC5983MA.SchLib
+ComponentDesignItemID14=MMC5983MA
+ComponentSymbolReference14=MMC5983MA
+ComponentUpdate14=1
+ComponentIsDeviceSheet14=0
+ComponentLibIdentifierKind15=Library Name And Type
+ComponentLibraryIdentifier15=PogoFemale-3Pin.SchLib
+ComponentDesignItemID15=PogoFemale-3Pin
+ComponentSymbolReference15=PogoFemale-3Pin
+ComponentUpdate15=1
+ComponentIsDeviceSheet15=0
+ComponentLibIdentifierKind16=Library Name And Type
+ComponentLibraryIdentifier16=RC0603FR-073K3L.SchLib
+ComponentDesignItemID16=RC0603FR-073K3L
+ComponentSymbolReference16=RC0603FR-073K3L
+ComponentUpdate16=1
+ComponentIsDeviceSheet16=0
+ComponentLibIdentifierKind17=Library Name And Type
+ComponentLibraryIdentifier17=S2B-PH-SM4-TB.SchLib
+ComponentDesignItemID17=S2B-PH-SM4-TB
+ComponentSymbolReference17=S2B-PH-SM4-TB
+ComponentUpdate17=1
+ComponentIsDeviceSheet17=0
+ComponentLibIdentifierKind18=Library Name And Type
+ComponentLibraryIdentifier18=TC33X-2-103E.SchLib
+ComponentDesignItemID18=TC33X-2-103E
+ComponentSymbolReference18=TC33X-2-103E
+ComponentUpdate18=1
+ComponentIsDeviceSheet18=0
+ComponentLibIdentifierKind19=Vault Name
+ComponentLibraryIdentifier19=Altium Content Vault
+ComponentDesignItemID19=CMP-12756-000035-1
+ComponentSymbolReference19=c8ab751aee5229183125ab046a11caa
+ComponentUpdate19=1
+ComponentIsDeviceSheet19=0
 FullReplace=1
 UpdateDesignatorLock=1
 UpdatePartIDLock=1
@@ -1639,6 +1831,156 @@ RemoveParameters=0
 AddModels=1
 RemoveModels=1
 UpdateCurrentModels=1
+ParameterName0=Accuracy
+ParameterUpdate0=1
+ParameterName1=Availability
+ParameterUpdate1=1
+ParameterName2=Case/Package
+ParameterUpdate2=1
+ParameterName3=Check_prices
+ParameterUpdate3=1
+ParameterName4=Comment
+ParameterUpdate4=1
+ParameterName5=Component Kind
+ParameterUpdate5=1
+ParameterName6=Copyright
+ParameterUpdate6=1
+ParameterName7=Description
+ParameterUpdate7=1
+ParameterName8=Dropout Voltage
+ParameterUpdate8=1
+ParameterName9=Height
+ParameterUpdate9=1
+ParameterName10=Lead Free
+ParameterUpdate10=1
+ParameterName11=Length
+ParameterUpdate11=1
+ParameterName12=Library Reference
+ParameterUpdate12=1
+ParameterName13=Manufacturer_Name
+ParameterUpdate13=1
+ParameterName14=Manufacturer_Part_Number
+ParameterUpdate14=1
+ParameterName15=Max Input Voltage
+ParameterUpdate15=1
+ParameterName16=Max Operating Temperature
+ParameterUpdate16=1
+ParameterName17=Max Output Current
+ParameterUpdate17=1
+ParameterName18=MF
+ParameterUpdate18=1
+ParameterName19=Min Input Voltage
+ParameterUpdate19=1
+ParameterName20=Min Operating Temperature
+ParameterUpdate20=1
+ParameterName21=Mount
+ParameterUpdate21=1
+ParameterName22=MP
+ParameterUpdate22=1
+ParameterName23=Number of Outputs
+ParameterUpdate23=1
+ParameterName24=Number of Pins
+ParameterUpdate24=1
+ParameterName25=Number of Regulators
+ParameterUpdate25=1
+ParameterName26=Output Current
+ParameterUpdate26=1
+ParameterName27=Output Type
+ParameterUpdate27=1
+ParameterName28=Output Voltage
+ParameterUpdate28=1
+ParameterName29=Package
+ParameterUpdate29=1
+ParameterName30=Package Quantity
+ParameterUpdate30=1
+ParameterName31=Packaging
+ParameterUpdate31=1
+ParameterName32=Polarity
+ParameterUpdate32=1
+ParameterName33=Price
+ParameterUpdate33=1
+ParameterName34=Purchase-URL
+ParameterUpdate34=1
+ParameterName35=Quiescent Current
+ParameterUpdate35=1
+ParameterName36=RefDes
+ParameterUpdate36=1
+ParameterName37=SnapEDA_Link
+ParameterUpdate37=1
+ParameterName38=Type
+ParameterUpdate38=1
+ParameterName39=Value
+ParameterUpdate39=1
+ParameterName40=Width
+ParameterUpdate40=1
+ModelTypeGroup0=PCBLIB
+ModelTypeUpdate0=1
+ModelType0=PCBLIB
+ModelName0=435171014816
+ModelUpdate0=1
+ModelType1=PCBLIB
+ModelName1=CAPC1608X90N
+ModelUpdate1=1
+ModelType2=PCBLIB
+ModelName2=CONN_ES5S001JFAR5500_JAE
+ModelUpdate2=1
+ModelType3=PCBLIB
+ModelName3=FP-LGA-14L-DM00249496-MFG
+ModelUpdate3=1
+ModelType4=PCBLIB
+ModelName4=FP-SOT25-IPC_A
+ModelUpdate4=1
+ModelType5=PCBLIB
+ModelName5=FP-SOT25-IPC_B
+ModelUpdate5=1
+ModelType6=PCBLIB
+ModelName6=FP-SOT25-IPC_C
+ModelUpdate6=1
+ModelType7=PCBLIB
+ModelName7=FP-SOT25-MFG
+ModelUpdate7=1
+ModelType8=PCBLIB
+ModelName8=JST_S2B-PH-SM4-TB
+ModelUpdate8=1
+ModelType9=PCBLIB
+ModelName9=LEDM1608X80
+ModelUpdate9=1
+ModelType10=PCBLIB
+ModelName10=MMC5983MA_MEM
+ModelUpdate10=1
+ModelType11=PCBLIB
+ModelName11=MODULE_113991054
+ModelUpdate11=1
+ModelType12=PCBLIB
+ModelName12=PCBComponent_1
+ModelUpdate12=1
+ModelType13=PCBLIB
+ModelName13=POT_TC33_3X3P8_BRN
+ModelUpdate13=1
+ModelType14=PCBLIB
+ModelName14=RESC1607X60N
+ModelUpdate14=1
+ModelType15=PCBLIB
+ModelName15=RM_8_ADI
+ModelUpdate15=1
+ModelType16=PCBLIB
+ModelName16=SC-90_SOD323F_NEX
+ModelUpdate16=1
+ModelType17=PCBLIB
+ModelName17=SON50P150X150X80-6N
+ModelUpdate17=1
+ModelType18=PCBLIB
+ModelName18=SOP65P640X120-14N
+ModelUpdate18=1
+ModelType19=PCBLIB
+ModelName19=SOT25_DIO
+ModelUpdate19=1
+ModelType20=PCBLIB
+ModelName20=SW_JS202011JCQN
+ModelUpdate20=1
+ModelType21=PCBLIB
+ModelName21=TRANS_CSD16406Q3
+ModelUpdate21=1
 
 [DatabaseUpdateOptions]
 SelectedOnly=0
