@@ -50,40 +50,6 @@ PrefsVaultGUID=
 PrefsRevisionGUID=
 
 [Document1]
-DocumentPath=..\components_2\EG1218\EG1218\SW_EG1218.PcbLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=XFIHVQAN
-
-[Document2]
-DocumentPath=..\components_2\EG1218\EG1218\EG1218.SchLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=ZXZHKGCC
-
-[Document3]
 DocumentPath=esp32.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -100,7 +66,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LOCQWXQJ
 
-[Document4]
+[Document2]
 DocumentPath=emg.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -117,7 +83,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=REPCSBDJ
 
-[Document5]
+[Document3]
 DocumentPath=PCB_v2.PcbDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -134,7 +100,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=UGMYONNT
 
-[Document6]
+[Document4]
 DocumentPath=power.SchDoc
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -151,7 +117,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=XZMUZPLK
 
-[Document7]
+[Document5]
 DocumentPath=..\components_2\MMC5983MA\Altium\MMC5983MA\MMC5983MA.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -168,7 +134,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document8]
+[Document6]
 DocumentPath=..\components_2\MMC5983MA\Altium\MMC5983MA\MMC5983MA.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -185,7 +151,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=RBCCAZIB
 
-[Document9]
+[Document7]
 DocumentPath=..\components_2\Pogo\PogoFemale-3Pin.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -200,9 +166,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=LBGEKIQD
 
-[Document10]
+[Document8]
 DocumentPath=..\components_2\Pogo\PogoFemale-3Pin.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -219,7 +185,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document11]
+[Document9]
 DocumentPath=..\components_2\AD8236ARMZ_R7\AD8236ARMZ-R7.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -236,7 +202,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document12]
+[Document10]
 DocumentPath=..\components_2\AD8236ARMZ_R7\AD8236ARMZ-R7.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -253,7 +219,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document13]
+[Document11]
 DocumentPath=..\components_2\AD8617ARMZ_REEL\AD8617ARMZ-REEL.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -270,7 +236,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document14]
+[Document12]
 DocumentPath=..\components_2\AD8617ARMZ_REEL\AD8617ARMZ-REEL.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -287,7 +253,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document15]
+[Document13]
 DocumentPath=..\components_2\AD8619ARUZ_REEL\AD8619ARUZ-REEL\AD8619ARUZ-REEL.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -304,7 +270,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document16]
+[Document14]
 DocumentPath=..\components_2\AD8619ARUZ_REEL\AD8619ARUZ-REEL\SOP65P640X120-14N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -319,9 +285,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=NJAPLNHX
 
-[Document17]
+[Document15]
 DocumentPath=..\components_2\BAS16J_135\Altium\BAS16J-135\BAS16J,135.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -336,9 +302,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=YKUWSBIT
 
-[Document18]
+[Document16]
 DocumentPath=..\components_2\BAS16J_135\Altium\BAS16J-135\BAS16J,135.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -355,7 +321,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document19]
+[Document17]
 DocumentPath=..\components_2\BQ29700DSER\BQ29700DSER\BQ29700DSER.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -370,9 +336,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=FTOMJDCB
 
-[Document20]
+[Document18]
 DocumentPath=..\components_2\BQ29700DSER\BQ29700DSER\SON50P150X150X80-6N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -389,7 +355,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=NHOVECXC
 
-[Document21]
+[Document19]
 DocumentPath=..\components_2\CSD16406Q3\CSD16406Q3.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -406,7 +372,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CACRACGI
 
-[Document22]
+[Document20]
 DocumentPath=..\components_2\CSD16406Q3\TRANS_CSD16406Q3.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -423,7 +389,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=CYPJEKWR
 
-[Document23]
+[Document21]
 DocumentPath=..\components_2\esp32-c3-xiao\113991054\113991054.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -440,7 +406,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document24]
+[Document22]
 DocumentPath=..\components_2\esp32-c3-xiao\113991054\MODULE_113991054.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -457,7 +423,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document25]
+[Document23]
 DocumentPath=..\components_2\IMU_LSM6DSO32TR\IMU_LSM6DSO32TR.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -474,7 +440,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=HBXNHHJN
 
-[Document26]
+[Document24]
 DocumentPath=..\components_2\IMU_LSM6DSO32TR\IMU_LSM6DSO32TR.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -491,7 +457,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=FKSKHNWG
 
-[Document27]
+[Document25]
 DocumentPath=..\components_2\LTST_C190GKT\LTST-C190GKT\LEDM1608X80.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -508,7 +474,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=GNXGXSDP
 
-[Document28]
+[Document26]
 DocumentPath=..\components_2\LTST_C190GKT\LTST-C190GKT\LTST-C190GKT.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -525,7 +491,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=LSCLJQHT
 
-[Document29]
+[Document27]
 DocumentPath=..\components_2\TC33X_2_103E\Altium\TC33X-2-103E\TC33X-2-103E.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -542,7 +508,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document30]
+[Document28]
 DocumentPath=..\components_2\TC33X_2_103E\Altium\TC33X-2-103E\TC33X-2-103E.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -559,41 +525,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document31]
-DocumentPath=..\components_2\TS_104_T_A\Altium\TS-104-T-A\TS-104-T-A.PcbLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=
-
-[Document32]
-DocumentPath=..\components_2\TS_104_T_A\Altium\TS-104-T-A\TS-104-T-A.SchLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=
-
-[Document33]
+[Document29]
 DocumentPath=..\components_2\TLV75525PDBVR\Altium\TLV75525PDBVR\TLV75525PDBVR.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -608,9 +540,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=KOPNTNJH
 
-[Document34]
+[Document30]
 DocumentPath=..\components_2\TLV75525PDBVR\Altium\TLV75525PDBVR\TLV75525PDBVR.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -625,9 +557,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=KVWAPDQJ
 
-[Document35]
+[Document31]
 DocumentPath=..\components_2\ES5S001JFAR5500\Altium\ES5S001JFAR5500\ES5S001JFAR5500.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -644,7 +576,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=JTKFYQJV
 
-[Document36]
+[Document32]
 DocumentPath=..\components_2\ES5S001JFAR5500\Altium\ES5S001JFAR5500\ES5S001JFAR5500.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -661,75 +593,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
 
-[Document37]
-DocumentPath=..\components_2\PRPC002SAAN_RC\Altium\PRPC002SAAN-RC\PRPC002SAAN-RC.PcbLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=
-
-[Document38]
-DocumentPath=..\components_2\PRPC002SAAN_RC\Altium\PRPC002SAAN-RC\PRPC002SAAN-RC.SchLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=
-
-[Document39]
-DocumentPath=..\components_2\ul_PTS645SM43SMTR92LFS\Altium\PTS645SM43SMTR92LFS\PTS645SM43SMTR92LFS.PcbLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=
-
-[Document40]
-DocumentPath=..\components_2\ul_PTS645SM43SMTR92LFS\Altium\PTS645SM43SMTR92LFS\PTS645SM43SMTR92LFS.SchLib
-AnnotationEnabled=1
-AnnotateStartValue=1
-AnnotationIndexControlEnabled=0
-AnnotateSuffix=
-AnnotateScope=All
-AnnotateOrder=-1
-DoLibraryUpdate=1
-DoDatabaseUpdate=1
-ClassGenCCAutoEnabled=1
-ClassGenCCAutoRoomEnabled=0
-ClassGenNCAutoScope=None
-DItemRevisionGUID=
-GenerateClassCluster=0
-DocumentUniqueId=
-
-[Document41]
+[Document33]
 DocumentPath=..\components_2\435171014816\435171014816\435171014816.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -746,7 +610,7 @@ DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=TRNHDLMG
 
-[Document42]
+[Document34]
 DocumentPath=..\components_2\435171014816\435171014816\435171014816.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -761,9 +625,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=TPPOXJYP
 
-[Document43]
+[Document35]
 DocumentPath=..\components_2\RC0603FR_073K3L\RC0603FR-073K3L\RC0603FR-073K3L.SchLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -778,9 +642,9 @@ ClassGenCCAutoRoomEnabled=0
 ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
-DocumentUniqueId=
+DocumentUniqueId=VJHGMCAI
 
-[Document44]
+[Document36]
 DocumentPath=..\components_2\RC0603FR_073K3L\RC0603FR-073K3L\RESC1607X60N.PcbLib
 AnnotationEnabled=1
 AnnotateStartValue=1
@@ -796,6 +660,40 @@ ClassGenNCAutoScope=None
 DItemRevisionGUID=
 GenerateClassCluster=0
 DocumentUniqueId=
+
+[Document37]
+DocumentPath=..\components_2\JS202011SCQN\JS202011SCQN\JS202011SCQN.SchLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=KMGRPYHS
+
+[Document38]
+DocumentPath=..\components_2\JS202011SCQN\JS202011SCQN\SW_JS202011SCQN.PcbLib
+AnnotationEnabled=1
+AnnotateStartValue=1
+AnnotationIndexControlEnabled=0
+AnnotateSuffix=
+AnnotateScope=All
+AnnotateOrder=-1
+DoLibraryUpdate=1
+DoDatabaseUpdate=1
+ClassGenCCAutoEnabled=1
+ClassGenCCAutoRoomEnabled=0
+ClassGenNCAutoScope=None
+DItemRevisionGUID=
+GenerateClassCluster=0
+DocumentUniqueId=UWMXFAYV
 
 [GeneratedDocument1]
 DocumentPath=Project Outputs for wearable_v2\Design Rule Check - PCB_v2.html

@@ -1,7 +1,7 @@
 Protel Design System Design Rule Check
 PCB File : C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc
-Date     : 11/23/2026
-Time     : 11:51:48 PM
+Date     : 11/24/2026
+Time     : 2:37:27 AM
 
 Processing Rule : Clearance Constraint (Gap=8mil) (OnLayer('Bottom Layer')),(All)
 Rule Violations :0
@@ -70,7 +70,19 @@ Processing Rule : Hole To Hole Clearance (Gap=10mil) (All),(All)
 Rule Violations :0
 
 Processing Rule : Minimum Solder Mask Sliver (Gap=3.937mil) (All),(All)
-Rule Violations :0
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS1-1(5323.504mil,2508.583mil) on Top Copper And Pad NMOS1-2(5323.504mil,2482.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS1-2(5323.504mil,2482.992mil) on Top Copper And Pad NMOS1-3(5323.504mil,2457.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS1-3(5323.504mil,2457.402mil) on Top Copper And Pad NMOS1-4(5323.504mil,2431.811mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS1-5(5436.496mil,2431.811mil) on Top Copper And Pad NMOS1-6(5436.496mil,2457.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS1-6(5436.496mil,2457.402mil) on Top Copper And Pad NMOS1-7(5436.496mil,2482.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS1-7(5436.496mil,2482.992mil) on Top Copper And Pad NMOS1-8(5436.496mil,2508.583mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS2-1(5601.496mil,2431.811mil) on Top Copper And Pad NMOS2-2(5601.496mil,2457.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS2-2(5601.496mil,2457.402mil) on Top Copper And Pad NMOS2-3(5601.496mil,2482.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS2-3(5601.496mil,2482.992mil) on Top Copper And Pad NMOS2-4(5601.496mil,2508.583mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS2-5(5488.504mil,2508.583mil) on Top Copper And Pad NMOS2-6(5488.504mil,2482.992mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS2-6(5488.504mil,2482.992mil) on Top Copper And Pad NMOS2-7(5488.504mil,2457.402mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+   Violation between Minimum Solder Mask Sliver Constraint: (3.906mil < 3.937mil) Between Pad NMOS2-7(5488.504mil,2457.402mil) on Top Copper And Pad NMOS2-8(5488.504mil,2431.811mil) on Top Copper [Top Mask] Mask Sliver [3.906mil]
+Rule Violations :12
 
 Processing Rule : Silk To Solder Mask (Clearance=3.937mil) (IsPad),(All)
 Rule Violations :0
@@ -88,6 +100,6 @@ Processing Rule : Height Constraint (Min=0mil) (Max=1000mil) (Prefered=500mil) (
 Rule Violations :0
 
 
-Violations Detected : 27
+Violations Detected : 39
 Waived Violations : 0
 Time Elapsed        : 00:00:00
