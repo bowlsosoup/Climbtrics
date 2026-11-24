@@ -1,7 +1,7 @@
 Protel Design System Design Rule Check
 PCB File : C:\Users\clark\Documents\Climbtrics\pcb\wearable_v2\PCB_v2.PcbDoc
 Date     : 11/24/2026
-Time     : 12:53:02 PM
+Time     : 1:07:28 PM
 
 Processing Rule : Clearance Constraint (Gap=8mil) (OnLayer('Bottom Layer')),(All)
 Rule Violations :0
@@ -102,4 +102,4 @@ Rule Violations :0
 
 Violations Detected : 39
 Waived Violations : 0
-Time Elapsed        : 00:00:00
+Time Elapsed        : 00:00:01
