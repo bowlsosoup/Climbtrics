@@ -12,9 +12,6 @@ EMG_DIFFERENCE_THRESHOLD = 0.30  # 30%
 LEG_DOMINANCE_DURATION = 5.0     # seconds
 EMG_MIN_RMS = 0.0                # Adjust after sensor calibration
 
-ARM_EMG_THRESHOLD = 0.05
-CALF_EMG_THRESHOLD = 0.70
-SEMG_UNKNOWN_DURATION = 1.0
 
 # ============================================================
 # HELPERS
@@ -64,15 +61,6 @@ class ConditionDetector:
 
         self.dominant_leg = None
         self.dominant_start = None
-
-        self.arm_emg_max = None
-        self.calf_emg_max = None
-
-        self.left_arm_emg_start = None
-        self.left_calf_emg_start = None
-
-        self.left_arm_activation = "UNKNOWN"
-        self.left_calf_activation = "UNKNOWN"
 
         self.previous_conditions = set()
 
@@ -197,41 +185,6 @@ class ConditionDetector:
             })
 
     # --------------------------------------------------------
-    # ACTIVATION CONDITION
-    # --------------------------------------------------------
-
-    def check_activation(self, emg_rms, now, results):
-        
-        left_arm_emg = emg_rms.get("left_forearm")
-        
-        if left_arm_emg is not None:
-            self.left_arm_emg_start = now
-            if left_arm_emg > (self.arm_emg_max * ARM_EMG_THRESHOLD):
-                self.left_arm_activation = "TRUE"
-            else:
-                self.left_arm_activation = "FALSE"
-        elif self.left_arm_emg_start is not None:
-            if now - self.left_arm_emg_start >= SEMG_UNKNOWN_DURATION:
-                self.left_arm_activation = "UNKNOWN"
-
-        results["left_arm_activation"] = self.left_arm_activation
-
-        left_calf_emg = emg_rms.get("left_calf")
-
-        if left_calf_emg is not None:
-            self.left_calf_emg_start = now
-            if left_calf_emg > (self.calf_emg_max * CALF_EMG_THRESHOLD):
-                self.left_calf_activation = "TRUE"
-            else:
-                self.left_calf_activation = "FALSE"
-        elif self.left_calf_emg_start is not None:
-            if now - self.left_calf_emg_start >= SEMG_UNKNOWN_DURATION:
-                self.left_calf_activation = "UNKNOWN"
-
-        results["left_calf_activation"] = self.left_calf_activation
-
-
-    # --------------------------------------------------------
     # CHECK ALL CONDITIONS
     # --------------------------------------------------------
 
@@ -244,36 +197,15 @@ class ConditionDetector:
             "left_elbow": None,
             "right_elbow": None,
             "dominant_leg": "UNKNOWN",
-            "left_arm_activation": "UNKNOWN",
-            "right_arm_activation": "UNKNOWN",
-            "left_calf_activation": "UNKNOWN",
-            "right_calf_activation": "UNKNOWN",
             "emg_rms": emg_rms,
             "wearables_available": len(sensor_snapshot),
         }
-
-        # set semg bounds
-        left_arm_emg = emg_rms.get("left_forearm")
-        left_calf_emg = emg_rms.get("left_calf")
-        if left_arm_emg is not None:
-            if self.arm_emg_max is None:
-                self.arm_emg_max = left_arm_emg
-                self.left_arm_emg_start = now
-            elif self.arm_emg_max < left_arm_emg:
-                self.arm_emg_max = left_arm_emg
-        if left_calf_emg is not None:
-            if self.calf_emg_max is None:
-                self.calf_emg_max = left_calf_emg
-                self.left_arm_emg_start = now
-            elif self.calf_emg_max < left_calf_emg:
-                self.calf_emg_max = left_calf_emg
 
         # Camera-based condition
         self.check_extend_arms(points, now, results)
 
         # sEMG-based condition
         self.check_dominant_leg(emg_rms, now, results)
-        self.check_activation(emg_rms, now, results)
 
         # Future IMU-based conditions can access sensor_snapshot:
         # waist_gyro = sensor_snapshot.get(
@@ -311,9 +243,7 @@ def draw_conditions(frame, results):
         (f"Right arm: {results['right_arm'] or '--'}", 120),
         (f"Left elbow: {fmt_angle(results['left_elbow'])}", 150),
         (f"Right elbow: {fmt_angle(results['right_elbow'])}", 180),
-        (f"Dominant calf: {results['dominant_leg']}", 250),
-        (f"Left arm activation: {results['left_arm_activation']}", 280),
-        (f"Left calf activation: {results['left_calf_activation']}", 310),
+        (f"Dominant calf: {results['dominant_leg']}", 245),
     ]
 
     for text, y in labels:

@@ -259,7 +259,7 @@ def get_sensor_snapshot(frame_time):
 
 # ================= EMG PROCESSING =================
 
-def get_emg_rms(device_name, frame_time, window=0.1):
+def get_emg_rms(device_name, frame_time, window=0.25):
     """Windowed AC RMS from unsigned raw sEMG ADC readings."""
 
     with sensor_lock:
