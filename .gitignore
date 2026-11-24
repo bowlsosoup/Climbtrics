@@ -8,3 +8,6 @@ wearable_data/
 pcb/wearable_v2/__Previews/**
 pcb/wearable_v2/History/**
 pcb/wearable_v2/Project Logs for wearable_v2/**
+
+#ignore install file
+install.sh
