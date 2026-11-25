@@ -3,3 +3,4 @@ numpy
 mediapipe
 rpi_hardware_pwm
 matplotlib
+bleak>=0.21

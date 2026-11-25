@@ -2,12 +2,23 @@
 __pycache__/**
 
 #ignore wearable data files
-wearable_data/
+wearable_data/**
 
 #ignore altium files
 pcb/wearable_v2/__Previews/**
 pcb/wearable_v2/History/**
 pcb/wearable_v2/Project Logs for wearable_v2/**
 
+pcb/wearable_esp32/__Previews/**
+pcb/wearable_esp32/History/**
+pcb/wearable_esp32/Project Logs for wearable_v2/**
+
+pcb/ChargerBoard/__Previews/**
+pcb/ChargerBoard/History/**
+pcb/ChargerBoard/Project Logs for wearable_v2/**
 #ignore install file
 install.sh
+
+# Python virtual environment
+venv/
+.venv/

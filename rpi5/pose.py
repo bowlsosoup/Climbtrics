@@ -11,6 +11,7 @@ BACKEND = os.environ.get("POSE_BACKEND", "mx").lower()
 ELBOW_THRESHOLD = 90.0
 BENT_DURATION = 3.0
 MIN_VISIBILITY = 0.5
+OCCLUSION_EXIT_THRESHOLD = 0.75 # for hysteresis between occluded and non-occluded calculation cases
 TORSO = (11, 12, 23, 24)
 EMG_DOMINANT_LEG_THRESHOLD = 0.30  # 30%
 
@@ -66,34 +67,34 @@ def track_point(landmarks):
             sum(p.y for p in visible) / len(visible))
 
 
-def arm_direction(elbow, wrist):
-    dx = wrist[0] - elbow[0]
-    dy = wrist[1] - elbow[1]
-    if abs(dx) > abs(dy):
-        return "T POSE"
-    return "UP" if dy < 0 else "DOWN"
+# def arm_direction(elbow, wrist):
+#     dx = wrist[0] - elbow[0]
+#     dy = wrist[1] - elbow[1]
+#     if abs(dx) > abs(dy):
+#         return "T POSE"
+#     return "UP" if dy < 0 else "DOWN"
 
 
-def calculate_angle(a, b, c):
-    ba = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    bc = np.asarray(c, dtype=float) - np.asarray(b, dtype=float)
-    denom = np.linalg.norm(ba) * np.linalg.norm(bc)
-    if denom < 1e-6:
-        return None
-    cosine = np.clip(np.dot(ba, bc) / denom, -1.0, 1.0)
-    return float(np.degrees(np.arccos(cosine)))
+# def calculate_angle(a, b, c):
+#     ba = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
+#     bc = np.asarray(c, dtype=float) - np.asarray(b, dtype=float)
+#     denom = np.linalg.norm(ba) * np.linalg.norm(bc)
+#     if denom < 1e-6:
+#         return None
+#     cosine = np.clip(np.dot(ba, bc) / denom, -1.0, 1.0)
+#     return float(np.degrees(np.arccos(cosine)))
 
-def detect_supporting_leg(left_emg, right_emg):
-    if left_emg is None or right_emg is None:
-        return "UNKNOWN"
+# def detect_supporting_leg(left_emg, right_emg):
+#     if left_emg is None or right_emg is None:
+#         return "UNKNOWN"
 
-    if left_emg > right_emg * (1 + EMG_DOMINANT_LEG_THRESHOLD):
-        return "LEFT"
+#     if left_emg > right_emg * (1 + EMG_DOMINANT_LEG_THRESHOLD):
+#         return "LEFT"
 
-    if right_emg > left_emg * (1 + EMG_DOMINANT_LEG_THRESHOLD):
-        return "RIGHT"
+#     if right_emg > left_emg * (1 + EMG_DOMINANT_LEG_THRESHOLD):
+#         return "RIGHT"
 
-    return "BALANCED"
+#     return "BALANCED"
 
 def create_pose_state():
     return {
@@ -109,40 +110,40 @@ def reset_pose_state(state):
     state["right_bent_start"] = None
 
 
-def analyze_pose(points, state, now):
-    left_arm = arm_direction(points[13], points[15])
-    right_arm = arm_direction(points[14], points[16])
-    if left_arm != state["last_left_arm"] or right_arm != state["last_right_arm"]:
-        print(f"Left arm: {left_arm} | Right arm: {right_arm}")
-        state["last_left_arm"] = left_arm
-        state["last_right_arm"] = right_arm
+# def analyze_pose(points, state, now):
+#     left_arm = arm_direction(points[13], points[15])
+#     right_arm = arm_direction(points[14], points[16])
+#     if left_arm != state["last_left_arm"] or right_arm != state["last_right_arm"]:
+#         print(f"Left arm: {left_arm} | Right arm: {right_arm}")
+#         state["last_left_arm"] = left_arm
+#         state["last_right_arm"] = right_arm
 
-    left_angle = calculate_angle(points[11], points[13], points[15])
-    right_angle = calculate_angle(points[12], points[14], points[16])
+#     left_angle = calculate_angle(points[11], points[13], points[15])
+#     right_angle = calculate_angle(points[12], points[14], points[16])
 
-    # Don't warn when the forearm points down
-    for side, angle, direction in (
-        ("left", left_angle, left_arm),
-        ("right", right_angle, right_arm),
-    ):
-        key = f"{side}_bent_start"
-        if angle is not None and angle < ELBOW_THRESHOLD and direction != "DOWN":
-            if state[key] is None:
-                state[key] = now
-        else:
-            state[key] = None
+#     # Don't warn when the forearm points down
+#     for side, angle, direction in (
+#         ("left", left_angle, left_arm),
+#         ("right", right_angle, right_arm),
+#     ):
+#         key = f"{side}_bent_start"
+#         if angle is not None and angle < ELBOW_THRESHOLD and direction != "DOWN":
+#             if state[key] is None:
+#                 state[key] = now
+#         else:
+#             state[key] = None
 
-    # Warn when both elbows have been bent for 3 seconds
-    extend_arms = all(
-        state[f"{side}_bent_start"] is not None
-        and now - state[f"{side}_bent_start"] >= BENT_DURATION
-        for side in ("left", "right")
-    )
-    return {
-        "left_arm": left_arm, "right_arm": right_arm,
-        "left_elbow": left_angle, "right_elbow": right_angle,
-        "extend_arms": extend_arms,
-    }
+#     # Warn when both elbows have been bent for 3 seconds
+#     extend_arms = all(
+#         state[f"{side}_bent_start"] is not None
+#         and now - state[f"{side}_bent_start"] >= BENT_DURATION
+#         for side in ("left", "right")
+#     )
+#     return {
+#         "left_arm": left_arm, "right_arm": right_arm,
+#         "left_elbow": left_angle, "right_elbow": right_angle,
+#         "extend_arms": extend_arms,
+#     }
 
 
 def draw_pose(frame, points):

@@ -1,9 +1,12 @@
 #include <Arduino.h>
-#include <BluetoothSerial.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLE2902.h>
+#include <atomic>
 #include <Wire.h>
+
 #include <Adafruit_AHRS.h>
-#include <Adafruit_LSM6DS3TRC.h>
-#include <Adafruit_LIS3MDL.h>
+#include <Adafruit_LSM6DSO32.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -12,22 +15,22 @@
 #include <string.h>
 
 // Set uniquely to climbtrics-imu-1 through climbtrics-imu-5 before each upload.
-#define DEV_NAME "climbtrics-imu-4"
-#define FAIL_GPIO_PIN 2
-#define SEMG_GPIO_PIN 11
+#define DEV_NAME "climbtrics-imu-1"
+#define SEMG_GPIO_PIN 4
 
 #define SAMPLE_SEMG_F 50
-#define SAMPLE_SEMG_READ_PLACEHOLDER true
+#define SAMPLE_SEMG_READ_PLACEHOLDER false
 #define SEMG_SAMPLE_BATCH_SAMPLE_SIZE 5
 
 // Hardware output data rates: use the Adafruit driver's enum constants.
 #define IMU_ACCEL_GYRO_DATA_RATE LSM6DS_RATE_104_HZ
-#define IMU_MAG_DATA_RATE LIS3MDL_DATARATE_80_HZ
+constexpr int I2C_SDA_PIN = 6; // XIAO ESP32-C3 D4
+constexpr int I2C_SCL_PIN = 7; // XIAO ESP32-C3 D5
 
 // Software fusion/sample frequency; batch transmissions occur at F / batch size.
 #define SAMPLE_IMU_F 100
 #ifndef SAMPLE_IMU_READ_PLACEHOLDER
-#define SAMPLE_IMU_READ_PLACEHOLDER true
+#define SAMPLE_IMU_READ_PLACEHOLDER false
 #endif
 #define IMU_SAMPLE_BATCH_SAMPLE_SIZE 5
 #define SAMPLE_BATCH_QUEUE_SIZE 16
@@ -45,18 +48,11 @@ constexpr float GRAVITY_M_S2 = 9.80665f;
 constexpr uint64_t sampleSemgT = 1'000'000 / SAMPLE_SEMG_F;
 constexpr uint64_t sampleImuT = 1'000'000 / SAMPLE_IMU_F;
 
-// Per-device calibration. Accel bias: m/s^2; gyro bias: rad/s; mag bias: uT.
+// Per-device calibration. Accel bias: m/s^2; gyro bias: rad/s.
 // Raw acceleration transmitted below is untouched by these corrections.
 constexpr float ACCEL_BIAS[3] = {};
 constexpr float ACCEL_SCALE[3] = {1.0f, 1.0f, 1.0f};
-constexpr float GYRO_BIAS[3] = {};
-constexpr float MAG_BIAS[3] = {44.12f, -6.15f, -17.50f};
-// Copied from imu/imu.ino; confirm the full precision of the MotionCal matrix.
-constexpr float MAG_CORRECTION[3][3] = {
-    {1.042f, 0.010f, 0.000f},
-    {0.010f, 1.061f, -0.022f},
-    {-0.002f, -0.024f, 0.906f},
-};
+float gyroBias[3] = {}; // Estimated at boot while sensor is stationary (rad/s).
 
 struct SemgSampleBatch {
   int64_t ts;
@@ -65,7 +61,7 @@ struct SemgSampleBatch {
 };
 
 struct ImuSample {
-  float quaternion[4];   // W, X, Y, Z, NXP filter convention
+  float quaternion[4];   // W, X, Y, Z, Mahony 6-axis orientation
   float acceleration[3]; // Raw sensor X, Y, Z, m/s^2, INCLUDING gravity
 };
 
@@ -75,10 +71,16 @@ struct ImuSampleBatch {
   ImuSample samples[IMU_SAMPLE_BATCH_SAMPLE_SIZE];
 };
 
-BluetoothSerial btSerial;
-Adafruit_LSM6DS3TRC imu;
-Adafruit_LIS3MDL magnetometer;
-Adafruit_NXPSensorFusion filter;
+// Nordic UART service, TX notifications (peripheral -> central).
+constexpr char BLE_SERVICE_UUID[] = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_TX_UUID[] = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+BLEServer* bleServer = nullptr;
+BLECharacteristic* bleTx = nullptr;
+BLE2902* bleTxSubscription = nullptr;
+std::atomic<bool> restartAdvertising{false};
+std::atomic<uint32_t> bleSession{0};
+Adafruit_LSM6DSO32 imu;
+Adafruit_Mahony filter; // Accelerometer + gyroscope; yaw may drift
 
 QueueHandle_t semgSampleBatchQueueHandle = nullptr;
 QueueHandle_t imuSampleBatchQueueHandle = nullptr;
@@ -103,7 +105,72 @@ constexpr size_t MAX_PACKET_SIZE = SEMG_PACKET_SIZE > IMU_PACKET_SIZE
                                       ? SEMG_PACKET_SIZE : IMU_PACKET_SIZE;
 
 void error() {
-  digitalWrite(FAIL_GPIO_PIN, HIGH);
+  Serial.println("error");
+}
+
+class WearableServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer*) override {
+    Serial.println("[BLE] Client connected");
+  }
+
+  void onDisconnect(BLEServer*) override {
+    ++bleSession;
+    restartAdvertising.store(true);
+
+    Serial.println("[BLE] Client disconnected");
+  }
+};
+
+class WearableTxCallbacks : public BLECharacteristicCallbacks {
+  void onStatus(BLECharacteristic*, Status status, uint32_t) override {
+    if (status != SUCCESS_NOTIFY) error();
+  }
+};
+
+WearableServerCallbacks bleServerCallbacks;
+WearableTxCallbacks bleTxCallbacks;
+
+bool bleReady() {
+  return bleServer && bleServer->getConnectedCount() > 0 &&
+         bleTxSubscription->getNotifications();
+}
+
+// Preserve the CLMB byte stream across notification boundaries. The central
+// must concatenate notifications and parse CLMB headers, not assume one batch
+// per notification. MTU 23 works too, using 20-byte chunks.
+void bleWritePacket(uint8_t* packet, size_t length) {
+  const uint32_t session = bleSession.load();
+  for (size_t offset = 0; offset < length;) {
+    if (bleSession.load() != session || !bleReady()) return;
+    const uint16_t mtu = bleServer->getPeerMTU(bleServer->getConnId());
+    const size_t capacity = mtu > 3 ? mtu - 3 : 20;
+    const size_t chunk = (length - offset < capacity) ? length - offset : capacity;
+    bleTx->setValue(packet + offset, chunk);
+    bleTx->notify();
+    offset += chunk;
+    // Yield to the BLE stack; acquisition continues in its own tasks.
+    vTaskDelay(1);
+  }
+}
+
+bool startBle() {
+  BLEDevice::init(DEV_NAME);
+  if (BLEDevice::setMTU(247) != ESP_OK) return false;
+  bleServer = BLEDevice::createServer();
+  if (!bleServer) return false;
+  bleServer->setCallbacks(&bleServerCallbacks);
+  BLEService* service = bleServer->createService(BLE_SERVICE_UUID);
+  if (!service) return false;
+  bleTx = service->createCharacteristic(BLE_TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+  if (!bleTx) return false;
+  bleTx->setCallbacks(&bleTxCallbacks);
+  bleTxSubscription = new BLE2902();
+  bleTx->addDescriptor(bleTxSubscription);
+  service->start();
+  BLEAdvertising* advertising = BLEDevice::getAdvertising();
+  advertising->addServiceUUID(BLE_SERVICE_UUID);
+  advertising->setScanResponse(true); // Device name fits in the scan response.
+  return advertising->start();
 }
 
 void littleEndianAppend(uint8_t* packet, size_t* offset, uint64_t value, size_t bytes) {
@@ -148,6 +215,7 @@ void sampleSemgCode(void*) {
 #else
     batch.samples[sampleI++] = analogRead(SEMG_GPIO_PIN);
 #endif
+    //Serial.println(batch.samples[sampleI - 1]); // One value per line for Serial Plotter.
     if (sampleI == SEMG_SAMPLE_BATCH_SAMPLE_SIZE) {
       if (xQueueSend(semgSampleBatchQueueHandle, &batch, 0) == pdPASS) {
         xTaskNotifyGive(writeSampleBatchQueuesHandle);
@@ -163,6 +231,7 @@ void sampleImuCode(void*) {
   ImuSampleBatch batch = {};
   size_t sampleI = 0;
   uint32_t nextBatchI = 0;
+  int64_t lastImuUpdateUs = 0;
   for (;;) {
     // Skip stale notifications instead of fabricating historical readings.
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
@@ -172,29 +241,29 @@ void sampleImuCode(void*) {
     sample.quaternion[0] = 1.0f;
     sample.acceleration[2] = GRAVITY_M_S2;
 #else
-    sensors_event_t accel = {}, gyro = {}, temp = {}, mag = {};
-    if (!imu.getEvent(&accel, &gyro, &temp) || !magnetometer.getEvent(&mag)) {
+    sensors_event_t accel = {}, gyro = {}, temp = {};
+    if (!imu.getEvent(&accel, &gyro, &temp)) {
       error();
       continue;
     }
     const int64_t timestamp = esp_timer_get_time();
     const float a[3] = {accel.acceleration.x, accel.acceleration.y, accel.acceleration.z};
-    const float m[3] = {mag.magnetic.x - MAG_BIAS[0],
-                        mag.magnetic.y - MAG_BIAS[1], mag.magnetic.z - MAG_BIAS[2]};
-    float correctedMag[3] = {};
-    for (size_t row = 0; row < 3; ++row) {
-      for (size_t col = 0; col < 3; ++col) {
-        correctedMag[row] += MAG_CORRECTION[row][col] * m[col];
-      }
+    // Adafruit Mahony 6-axis fusion. Gyro in degrees/s; acceleration in
+    // m/s^2 (normalized internally). Use actual elapsed time, not assumed 10ms.
+    const float dt = lastImuUpdateUs == 0
+        ? (1.0f / SAMPLE_IMU_F)
+        : (timestamp - lastImuUpdateUs) * 1.0e-6f;
+    lastImuUpdateUs = timestamp;
+    if (dt <= 0.0f || dt > 0.1f) {
+      // Skip large gaps rather than integrating an invalid orientation step.
+      continue;
     }
-    // NXP expects gyro in degrees/s, acceleration in g, magnetic field in uT.
-    filter.update((gyro.gyro.x - GYRO_BIAS[0]) * SENSORS_RADS_TO_DPS,
-                  (gyro.gyro.y - GYRO_BIAS[1]) * SENSORS_RADS_TO_DPS,
-                  (gyro.gyro.z - GYRO_BIAS[2]) * SENSORS_RADS_TO_DPS,
-                  (a[0] - ACCEL_BIAS[0]) * ACCEL_SCALE[0] / GRAVITY_M_S2,
-                  (a[1] - ACCEL_BIAS[1]) * ACCEL_SCALE[1] / GRAVITY_M_S2,
-                  (a[2] - ACCEL_BIAS[2]) * ACCEL_SCALE[2] / GRAVITY_M_S2,
-                  correctedMag[0], correctedMag[1], correctedMag[2]);
+    filter.updateIMU((gyro.gyro.x - gyroBias[0]) * SENSORS_RADS_TO_DPS,
+                     (gyro.gyro.y - gyroBias[1]) * SENSORS_RADS_TO_DPS,
+                     (gyro.gyro.z - gyroBias[2]) * SENSORS_RADS_TO_DPS,
+                     (a[0] - ACCEL_BIAS[0]) * ACCEL_SCALE[0],
+                     (a[1] - ACCEL_BIAS[1]) * ACCEL_SCALE[1],
+                     (a[2] - ACCEL_BIAS[2]) * ACCEL_SCALE[2], dt);
 
     filter.getQuaternion(&sample.quaternion[0], &sample.quaternion[1],
                          &sample.quaternion[2], &sample.quaternion[3]);
@@ -236,19 +305,19 @@ void writeSampleBatchQueuesCode(void*) {
       received = false;
       if (xQueueReceive(semgSampleBatchQueueHandle, &semgBatch, 0) == pdTRUE) {
         received = true;
-        if (btSerial.hasClient()) {
+        if (bleReady()) {
           size_t offset = 0;
           packetHeaderAppend(packet, &offset, 1, SEMG_PACKET_SIZE, semgBatch.ts,
                              semgBatch.i, SEMG_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_SEMG_F);
           for (uint16_t value : semgBatch.samples) {
             littleEndianAppend(packet, &offset, value, 2);
           }
-          if (btSerial.write(packet, offset) != offset) error();
+          bleWritePacket(packet, offset);
         }
       }
       if (xQueueReceive(imuSampleBatchQueueHandle, &imuBatch, 0) == pdTRUE) {
         received = true;
-        if (btSerial.hasClient()) {
+        if (bleReady()) {
           size_t offset = 0;
           packetHeaderAppend(packet, &offset, 2, IMU_PACKET_SIZE, imuBatch.ts,
                              imuBatch.i, IMU_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_IMU_F);
@@ -256,7 +325,7 @@ void writeSampleBatchQueuesCode(void*) {
             for (float value : sample.quaternion) floatAppend(packet, &offset, value);
             for (float value : sample.acceleration) floatAppend(packet, &offset, value);
           }
-          if (btSerial.write(packet, offset) != offset) error();
+          bleWritePacket(packet, offset);
         }
       }
     } while (received);
@@ -272,32 +341,89 @@ void cleanupStartup() {
   if (writeSampleBatchQueuesHandle) vTaskDelete(writeSampleBatchQueuesHandle);
   if (semgSampleBatchQueueHandle) vQueueDelete(semgSampleBatchQueueHandle);
   if (imuSampleBatchQueueHandle) vQueueDelete(imuSampleBatchQueueHandle);
-  btSerial.end();
+  BLEDevice::deinit();
+}
+
+// Returns the address if a LSM6DSO32 responds with WHO_AM_I == 0x6C, else 0.
+static uint8_t findImuAddress(TwoWire& wire) {
+  const uint8_t candidates[] = {0x6A, 0x6B};
+  for (uint8_t addr : candidates) {
+    wire.beginTransmission(addr);
+    wire.write(0x0F);                 // WHO_AM_I register
+    if (wire.endTransmission(false) != 0) continue;
+    if (wire.requestFrom(addr, (uint8_t)1) != 1) continue;
+    uint8_t who = wire.read();
+    if (who == 0x6C) {                // LSM6DSO32 WHO_AM_I
+      return addr;
+    }
+  }
+  return 0;
+}
+
+void i2cRecover() {
+  pinMode(I2C_SDA_PIN, INPUT_PULLUP);
+  pinMode(I2C_SCL_PIN, OUTPUT);
+  for (int i = 0; i < 9 && digitalRead(I2C_SDA_PIN) == LOW; ++i) {
+    digitalWrite(I2C_SCL_PIN, LOW);  delayMicroseconds(5);
+    digitalWrite(I2C_SCL_PIN, HIGH); delayMicroseconds(5);
+  }
+}
+
+bool beginImu() {
+  for (int attempt = 0; attempt < 10; ++attempt) {
+    Wire.end();
+    Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+    Wire.setClock(100000);
+    Wire.setTimeOut(50);
+    if (imu.begin_I2C(0x6A, &Wire) || imu.begin_I2C(0x6B, &Wire)) return true;
+    Serial.printf("[IMU] init attempt %d failed, retrying\n", attempt + 1);
+    delay(200);
+  }
+  return false;
 }
 
 void setup() {
-  pinMode(FAIL_GPIO_PIN, OUTPUT);
+  pinMode(8, OUTPUT);
+  digitalWrite(8, HIGH);
+  Serial.begin(115200);
   analogReadResolution(12);
+
   analogSetPinAttenuation(SEMG_GPIO_PIN, ADC_11db);
 #if !SAMPLE_IMU_READ_PLACEHOLDER
-  Wire.begin(); // Default SDA/SCL pins for the selected ESP32 board.
-  Wire.setClock(400000);
-  if (!imu.begin_I2C() || !magnetometer.begin_I2C()) {
+  Serial.println("[IMU] Probing LSM6DSO32 at 0x6A / 0x6B...");
+
+  delay(100);
+  if (!beginImu()) {
+    Serial.println("[IMU] LSM6DSO32 not found at 0x6A or 0x6B");
     error();
     return;
   }
-  imu.setAccelRange(LSM6DS_ACCEL_RANGE_4_G);
-  imu.setGyroRange(LSM6DS_GYRO_RANGE_1000_DPS);
-  imu.setAccelDataRate(IMU_ACCEL_GYRO_DATA_RATE);
-  imu.setGyroDataRate(IMU_ACCEL_GYRO_DATA_RATE);
-  magnetometer.setRange(LIS3MDL_RANGE_4_GAUSS);
-  magnetometer.setPerformanceMode(LIS3MDL_ULTRAHIGHMODE);
-  magnetometer.setDataRate(IMU_MAG_DATA_RATE);
-  magnetometer.setOperationMode(LIS3MDL_CONTINUOUSMODE);
+  const uint8_t imuAddr = findImuAddress(Wire);
+  Serial.printf("[IMU] Found LSM6DSO32 at 0x%02X\n", imuAddr);
+  
+  Serial.println("[IMU] Hold still for gyro bias calibration (2 seconds)...");
+  delay(2000);
+  constexpr size_t CALIBRATION_SAMPLES = 200;
+  for (size_t i = 0; i < CALIBRATION_SAMPLES; ++i) {
+    sensors_event_t accel = {}, gyro = {}, temp = {};
+    if (!imu.getEvent(&accel, &gyro, &temp)) {
+      Serial.println("[IMU] Calibration read failed");
+      error();
+      return;
+    }
+    gyroBias[0] += gyro.gyro.x;
+    gyroBias[1] += gyro.gyro.y;
+    gyroBias[2] += gyro.gyro.z;
+    delay(10);
+  }
+  for (float &bias : gyroBias) bias /= CALIBRATION_SAMPLES;
+  Serial.printf("[IMU] gyro bias rad/s: %.5f, %.5f, %.5f\n",
+                gyroBias[0], gyroBias[1], gyroBias[2]);
   filter.begin(SAMPLE_IMU_F);
+  Serial.println("[IMU] Mahony 6-axis fusion initialized");
 #endif
-  if (!btSerial.begin(DEV_NAME)) {
-    btSerial.end();
+  if (!startBle()) {
+    BLEDevice::deinit();
     error();
     return;
   }
@@ -339,5 +465,31 @@ void setup() {
 }
 
 void loop() {
-  delay(1000);
+  // setup() can return early if the IMU fails; never dereference BLE pointers.
+  if (bleServer == nullptr || bleTxSubscription == nullptr) {
+    delay(1000);
+    return;
+  }
+  if (restartAdvertising.exchange(false)) {
+    Serial.println("[BLE] Restarting advertising");
+
+    if (!BLEDevice::getAdvertising()->start()) {
+      error();
+    }
+  }
+
+  static unsigned long lastPrint = 0;
+
+  if (millis() - lastPrint >= 2000) {
+    lastPrint = millis();
+
+    Serial.printf(
+      "[BLE] connected=%d notifications=%d session=%lu\n",
+      bleServer->getConnectedCount(),
+      bleTxSubscription->getNotifications(),
+      (unsigned long)bleSession.load()
+    );
+  }
+
+  delay(100);
 }

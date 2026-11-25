@@ -11,6 +11,7 @@ from bluetooth import run_bluetooth
 from sensors import (
     DEVICE_NAMES,
     get_sensor_snapshot,
+    get_imu_samples,
     get_emg_rms
 )
 # from pose import (
@@ -31,9 +32,14 @@ if os.environ.get("POSE_BACKEND", "mx") == "cpu":
 else:
     from pose_mx_backend import create_pose_landmarker, detect_pose   # chip backend
 
-    
 from conditions import ConditionDetector, draw_conditions
-from fusion import fuse_pose
+from fusion import fuse_pose, enable_fusion, save_fusion_calibration
+
+# ================= IMU POSE CORRECTION =================
+# False = identical camera pose output to the original implementation.
+# Set True to collect visible calibration data and enable corrections ONLY
+# once each limb is sufficiently calibrated.
+ENABLE_IMU_FUSION = True
 
 # ================= SERVO / TRACKING SETTINGS =================
 
@@ -42,136 +48,25 @@ SEARCH_SPEED = 200  # pan sweep speed in microseconds per second
 SEARCH_TILT_OFFSETS = [0, 150, -150]
 
 # ============================================================
-# BLUETOOTH CLASSIC BINDINGS
+# BLE WEARABLES
 # ============================================================
-
-BT_DEVICES = {
-    "climbtrics-imu-1": ("94:54:C5:EE:91:12", 0),
-    "climbtrics-imu-2": ("14:2B:2F:DB:BC:5A", 1),
-    "climbtrics-imu-3": ("94:54:C5:F1:B8:9A", 2),
-    "climbtrics-imu-4": ("94:54:C5:EE:91:C6", 3),
-    "climbtrics-imu-5": ("14:2B:2F:DB:46:4A", 4),
-}
-
-BT_CHANNEL = 1
-AUTO_BIND = True
+# None discovers by advertised name (imu-N or wearable-N). Set a BLE address
+# here to select a specific device; Classic Bluetooth addresses may differ.
+BT_DEVICES = dict.fromkeys(DEVICE_NAMES)
 
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
     ey = (ny - 0.5) * 2.0
     return max(-1.0, min(1.0, ex)), max(-1.0, min(1.0, ey))
 
-def ensure_rfcomm_bindings():
-    """Create absent RFCOMM mappings without CLI arguments."""
-
-    ports = {}
-
-    try:
-        current = subprocess.run(
-            ["rfcomm", "-a"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-
-        bindings_text = (
-            current.stdout if current.returncode == 0 else ""
-        )
-
-    except (OSError, subprocess.TimeoutExpired):
-        bindings_text = ""
-
-    for name, (mac, number) in BT_DEVICES.items():
-
-        port = f"/dev/rfcomm{number}"
-        ports[name] = port
-
-        # Check whether an existing binding matches
-        match = re.search(
-            rf"(?:/dev/)?rfcomm{number}:\s+"
-            rf"([0-9A-Fa-f:]{{17}})\s+channel\s+(\d+)",
-            bindings_text,
-            re.IGNORECASE
-        )
-
-        if match and (
-            match.group(1).upper() != mac.upper()
-            or int(match.group(2)) != BT_CHANNEL
-        ):
-            print(
-                f"WARNING: {port} is bound to {match.group(1)} "
-                f"channel {match.group(2)}, but {name} expects "
-                f"{mac} channel {BT_CHANNEL}."
-            )
-
-            print(
-                f"Fix: sudo rfcomm release {number} && "
-                f"sudo rfcomm bind {number} {mac} {BT_CHANNEL}"
-            )
-
-            continue
-
-        if os.path.exists(port):
-            print(f"{name}: using {port}")
-            continue
-
-        if not AUTO_BIND:
-            print(
-                f"Bind manually: sudo rfcomm bind "
-                f"{number} {mac} {BT_CHANNEL}"
-            )
-            continue
-
-        command = [
-            "sudo",
-            "-n",
-            "rfcomm",
-            "bind",
-            str(number),
-            mac,
-            str(BT_CHANNEL)
-        ]
-
-        try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-
-            if result.returncode == 0:
-                print(f"Bound {name} ({mac}) to {port}")
-
-            else:
-                print(
-                    f"Could not auto-bind {name}: "
-                    f"{result.stderr.strip()}"
-                )
-
-                print(
-                    f"Run once manually: sudo rfcomm bind "
-                    f"{number} {mac} {BT_CHANNEL}"
-                )
-
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            print(f"Could not auto-bind {name}: {exc}")
-
-            print(
-                f"Run once manually: sudo rfcomm bind "
-                f"{number} {mac} {BT_CHANNEL}"
-            )
-
-    return ports
-
 def run():
     stop_event = threading.Event()
     cap = None
     landmarker = None
-    ble_thread = None
+    bt_thread = None
     pt = PanTilt(
-        kp_pan=40,
-        kp_tilt=40,
+        kp_pan=50,
+        kp_tilt=50,
         kd_pan=5,
         kd_tilt=5,
         deadband=0.15,
@@ -194,10 +89,9 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
+    enable_fusion(ENABLE_IMU_FUSION)
 
     try:
-        device_ports = ensure_rfcomm_bindings()
-
         cap = cv2.VideoCapture(0)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -207,8 +101,8 @@ def run():
         landmarker = create_pose_landmarker()
         bt_thread = threading.Thread(
             target=run_bluetooth,
-            args=(stop_event, device_ports),
-            name="BluetoothClassicReceiver"
+            args=(stop_event, BT_DEVICES),
+            name="BLEReceiver"
         )
         bt_thread.start()
 
@@ -240,30 +134,40 @@ def run():
                     landmarks, width, height
                 )
 
+                # Camera pixels remain untouched unless *both* distal joints
+                # are persistently occluded and 3D/IMU calibration is valid.
+                # Query after inference so IMU packets arriving during inference
+                # can bracket the frame's capture timestamp (no waiting).
+                world_lms = (pose_result.pose_world_landmarks[0]
+                             if getattr(pose_result, "pose_world_landmarks", None)
+                             else None)
+                imu_samples = (get_imu_samples(frame_time)
+                               if ENABLE_IMU_FUSION else {})
                 points = fuse_pose(
-                    camera_points,
-                    landmarks,
-                    sensor_snapshot,
-                    frame_time
+                    camera_points, landmarks, sensor_snapshot, frame_time,
+                    world_landmarks=world_lms,
+                    image_size=(width, height),
+                    imu_samples=imu_samples,
                 )
 
                 draw_pose(annotated, points)
-                # cv2.polylines(annotated, [landmarker.roi_corners()], True, (255, 255, 0), 1)
                 target = track_point(landmarks)
 
             # ====================================================
             # GET EMG FEATURES
             # ====================================================
 
+            # change back once no longer testing shift weight condition
+
             emg_rms = {
-                "left_forearm": get_emg_rms(
-                    "climbtrics-imu-1", frame_time
-                ),
+                # "left_forearm": get_emg_rms(
+                #     "climbtrics-imu-1", frame_time
+                # ),
                 "left_calf": get_emg_rms(
                     "climbtrics-imu-3", frame_time
                 ),
                 "right_calf": get_emg_rms(
-                    "climbtrics-imu-4", frame_time
+                    "climbtrics-imu-1", frame_time
                 )
             }
 
@@ -342,6 +246,7 @@ def run():
                 break
 
     finally:
+        save_fusion_calibration()
         stop_event.set()
         if cap is not None:
             cap.release()

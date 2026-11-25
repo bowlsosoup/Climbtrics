@@ -37,31 +37,76 @@ def _clamp(v, lo, hi):
 
 
 class PanTilt:
-    def __init__(self, kp_pan=100.0, kp_tilt=100.0, deadband=0.10, max_step=100.0,
-                 pan_sign=1, tilt_sign=1, smooth=0.50, rate_hz=50):
-        """
-        kp_*      us of motion requested per update at the frame edge (error = 1.0)
-        deadband  fraction of half-frame treated as "centered" (raise to calm jitter)
-        smooth    0..1, fraction of the remaining distance covered per tick
-                  (lower = smoother but laggier)
-        *_sign    flip to -1 if an axis moves the wrong way
-        """
-        self.kp_pan, self.kp_tilt = kp_pan, kp_tilt
-        self.deadband, self.max_step = deadband, max_step
-        self.pan_sign, self.tilt_sign = pan_sign, tilt_sign
-        self.smooth, self._dt = smooth, 1.0 / rate_hz
+    def __init__(
+        self,
+        kp_pan=200.0,
+        kp_tilt=160.0,
+        kd_pan=15.0,
+        kd_tilt=12.0,
+        deadband=0.12,
+        max_step=120.0,
+        pan_sign=1,
+        tilt_sign=-1,
+        smooth=0.80,
+        rate_hz=50,
+        derivative_tau=0.15
+    ):
 
-        self.pan_us = self.pan_target = float(PAN_CENTER_US)      # current / target
+        self.kp_pan = kp_pan
+        self.kp_tilt = kp_tilt
+        self.kd_pan = kd_pan
+        self.kd_tilt = kd_tilt
+
+        self.deadband = deadband
+        self.max_step = max_step
+        self.pan_sign = pan_sign
+        self.tilt_sign = tilt_sign
+        self.smooth = smooth
+        self._dt = 1.0 / rate_hz
+
+        # Derivative filtering
+        self.derivative_tau = derivative_tau
+        self._last_update = None
+        self._last_ex = 0.0
+        self._last_ey = 0.0
+        self._d_ex = 0.0
+        self._d_ey = 0.0
+
+        # Position error smoothing
+        self.error_tau = 0.10  # seconds
+
+        # Deadband hysteresis
+        self.release_deadband = self.deadband + 0.08
+
+        # Smoothed camera errors
+        self._filtered_ex = None
+        self._filtered_ey = None
+
+        # Whether each axis is currently tracking
+        self._pan_tracking = False
+        self._tilt_tracking = False
+
+        self._wake = threading.Event()
+
+        self.pan_us = self.pan_target = float(PAN_CENTER_US)
         self.tilt_us = self.tilt_target = float(TILT_CENTER_US)
+
         self._lock = threading.Lock()
         self._stop = threading.Event()
 
-        self._pan = HardwarePWM(pwm_channel=PAN_CH, hz=50, chip=PWM_CHIP)
-        self._tilt = HardwarePWM(pwm_channel=TILT_CH, hz=50, chip=PWM_CHIP)
+        self._pan = HardwarePWM(
+            pwm_channel=PAN_CH, hz=50, chip=PWM_CHIP
+        )
+        self._tilt = HardwarePWM(
+            pwm_channel=TILT_CH, hz=50, chip=PWM_CHIP
+        )
+
         self._pan.start(self._duty(self.pan_us))
         self._tilt.start(self._duty(self.tilt_us))
 
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread = threading.Thread(
+            target=self._loop, daemon=True
+        )
         self._thread.start()
 
     @staticmethod
@@ -74,14 +119,29 @@ class PanTilt:
 
     def _loop(self):
         while not self._stop.is_set():
+
+            # Wake immediately when a new target arrives,
+            # otherwise continue updating every 20 ms.
+            self._wake.wait(timeout=self._dt)
+            self._wake.clear()
+
             with self._lock:
                 dp = self.pan_target - self.pan_us
                 dt = self.tilt_target - self.tilt_us
+
                 if abs(dp) >= 1.0 or abs(dt) >= 1.0:
-                    self.pan_us += dp * self.smooth if abs(dp) >= 1.0 else dp
-                    self.tilt_us += dt * self.smooth if abs(dt) >= 1.0 else dt
+
+                    self.pan_us += (
+                        dp * self.smooth
+                        if abs(dp) >= 1.0 else dp
+                    )
+
+                    self.tilt_us += (
+                        dt * self.smooth
+                        if abs(dt) >= 1.0 else dt
+                    )
+
                     self._write()
-            time.sleep(self._dt)
 
     def _step(self, err, kp):
         if abs(err) <= self.deadband:
@@ -90,17 +150,179 @@ class PanTilt:
         return _clamp(kp * eff, -self.max_step, self.max_step)
 
     def update(self, ex, ey):
-        """ex, ey = person's offset from frame center, normalized -1..1
-        (+x right of center, +y below center)."""
-        dp = self._step(ex, self.kp_pan) * self.pan_sign
-        dt = self._step(ey, self.kp_tilt) * self.tilt_sign
-        if dp == 0.0 and dt == 0.0:
-            return
+        """
+        Fast tracking with:
+        - Smoothed camera position
+        - Deadband hysteresis
+        - PD braking
+        - Non-accumulating servo targets
+        """
+
+        now = time.monotonic()
+
         with self._lock:
-            # aim relative to where the camera IS, not where it was told to go,
-            # so the target can't run ahead and cause overshoot
-            self.pan_target = _clamp(self.pan_us + dp, PAN_MIN, PAN_MAX)
-            self.tilt_target = _clamp(self.tilt_us + dt, TILT_MIN, TILT_MAX)
+
+            # ==================================================
+            # TIME STEP
+            # ==================================================
+
+            reset = (
+                self._last_update is None
+                or now - self._last_update > 0.4
+            )
+
+            dt = (
+                0.067 if reset
+                else max(now - self._last_update, 0.001)
+            )
+
+            # ==================================================
+            # SMOOTH CAMERA ERROR
+            # ==================================================
+
+            if reset:
+                self._filtered_ex = ex
+                self._filtered_ey = ey
+                self._d_ex = 0.0
+                self._d_ey = 0.0
+
+            else:
+                # Time-based exponential smoothing
+                alpha = dt / (self.error_tau + dt)
+
+                self._filtered_ex += alpha * (
+                    ex - self._filtered_ex
+                )
+
+                self._filtered_ey += alpha * (
+                    ey - self._filtered_ey
+                )
+
+                # ==================================================
+                # DERIVATIVE OF SMOOTHED ERROR
+                # ==================================================
+
+                raw_d_ex = (
+                    self._filtered_ex - self._last_ex
+                ) / dt
+
+                raw_d_ey = (
+                    self._filtered_ey - self._last_ey
+                ) / dt
+
+                # Filter derivative
+                d_alpha = dt / (
+                    self.derivative_tau + dt
+                )
+
+                self._d_ex += d_alpha * (
+                    raw_d_ex - self._d_ex
+                )
+
+                self._d_ey += d_alpha * (
+                    raw_d_ey - self._d_ey
+                )
+
+            self._last_ex = self._filtered_ex
+            self._last_ey = self._filtered_ey
+            self._last_update = now
+
+            # ==================================================
+            # CALCULATE PD CORRECTION
+            # ==================================================
+
+            def calculate_correction(
+                error, velocity, kp, kd, tracking
+            ):
+
+                # Hysteresis:
+                # Stop when error is small
+                # Restart only when error is noticeably larger
+
+                if tracking:
+                    if abs(error) <= self.deadband:
+                        tracking = False
+
+                else:
+                    if abs(error) >= self.release_deadband:
+                        tracking = True
+
+                if not tracking:
+                    return 0.0, False
+
+                direction = 1 if error > 0 else -1
+
+                # Proportional movement
+                effective_error = max(
+                    0.0,
+                    abs(error) - self.deadband
+                )
+
+                p = kp * effective_error
+
+                # Derivative braking only when approaching center
+                approaching_speed = max(
+                    0.0,
+                    -direction * velocity
+                )
+
+                d = kd * approaching_speed
+
+                # Never reverse direction because of D
+                correction = max(0.0, p - d)
+
+                correction = min(
+                    correction,
+                    self.max_step
+                )
+
+                return direction * correction, True
+
+            # ==================================================
+            # PAN
+            # ==================================================
+
+            dp, self._pan_tracking = calculate_correction(
+                self._filtered_ex,
+                self._d_ex,
+                self.kp_pan,
+                self.kd_pan,
+                self._pan_tracking
+            )
+
+            # ==================================================
+            # TILT
+            # ==================================================
+
+            dy, self._tilt_tracking = calculate_correction(
+                self._filtered_ey,
+                self._d_ey,
+                self.kp_tilt,
+                self.kd_tilt,
+                self._tilt_tracking
+            )
+
+            # ==================================================
+            # UPDATE TARGETS
+            # ==================================================
+
+            # Relative to current commanded position,
+            # NOT previous target (prevents accumulating
+            # an arbitrarily large pending movement).
+
+            self.pan_target = _clamp(
+                self.pan_us + dp * self.pan_sign,
+                PAN_MIN,
+                PAN_MAX
+            )
+
+            self.tilt_target = _clamp(
+                self.tilt_us + dy * self.tilt_sign,
+                TILT_MIN,
+                TILT_MAX
+            )
+            
+            self._wake.set()
 
     def move_to(self, pan_us=None, tilt_us=None):
         """Jump immediately (used by calibration and the self-test)."""
@@ -157,7 +379,16 @@ def _sweep(pt, axis, lo, hi, step=10, delay=0.02):
 
 
 if __name__ == "__main__":
-    pt = PanTilt()
+    pt = PanTilt(
+        kp_pan=800.0,
+        kp_tilt=800.0,
+        deadband=0.08,
+        max_step=200.0,
+        pan_sign=1,
+        tilt_sign=-1,
+        smooth=0.80,
+        rate_hz=50
+    )
     try:
         pt.center()
         time.sleep(1.0)
