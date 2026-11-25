@@ -257,12 +257,12 @@ async def run_ble(stop_event, device_addresses=None):
 
             # Collect advertisements for a limited time, and fully stop the
             # scanner before attempting a connection (BlueZ adapter friendly).
-            print(f"[BLE] Scanning for: {', '.join(pending)}", flush=True)
+            #print(f"[BLE] Scanning for: {', '.join(pending)}", flush=True)
             discovered = await BleakScanner.discover(timeout=3.0, return_adv=True)
             matches = {}
             for device, advertisement in discovered.values():
                 advertised_name = advertisement.local_name or device.name or ""
-                print(f"[BLE] Found {advertised_name!r} @ {device.address}", flush=True)
+                #print(f"[BLE] Found {advertised_name!r} @ {device.address}", flush=True)
                 for name in pending:
                     address = targets[name]
                     name_matches = advertised_name in (
@@ -277,7 +277,7 @@ async def run_ble(stop_event, device_addresses=None):
             candidate = next(((name, matches[name]) for name in pending
                               if name in matches), None)
             if candidate is None:
-                print("[BLE] No pending wearables found; retrying", flush=True)
+                #print("[BLE] No pending wearables found; retrying", flush=True)
                 await asyncio.sleep(0.5)
                 continue
 
