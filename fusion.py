@@ -51,9 +51,9 @@ QUATERNION_DIRECTION = "auto"  # auto | sensor_to_reference | reference_to_senso
 # placement -> (anchor, proximal, distal, upper bone key, lower bone key)
 LIMBS = {
     "left_forearm": (11, 13, 15, "left_upper_arm", "left_forearm"),
-    "right_forearm": (12, 14, 16, "right_upper_arm", "right_forearm"),
-    "left_calf": (23, 25, 27, "left_thigh", "left_calf"),
-    "right_calf": (24, 26, 28, "right_thigh", "right_calf"),
+    # "right_forearm": (12, 14, 16, "right_upper_arm", "right_forearm"),
+    # "left_calf": (23, 25, 27, "left_thigh", "left_calf"),
+    # "right_calf": (24, 26, 28, "right_thigh", "right_calf"),
 }
 BONE_LIMITS = {
     "upper_arm": (0.12, 0.65), "forearm": (0.10, 0.60),

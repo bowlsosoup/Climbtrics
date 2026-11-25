@@ -24,7 +24,7 @@ from fusion import fuse_pose, enable_fusion, save_fusion_calibration
 # False = identical camera pose output to the original implementation.
 # Set True to collect visible calibration data and enable corrections ONLY
 # once each limb is sufficiently calibrated.
-ENABLE_IMU_FUSION = False
+ENABLE_IMU_FUSION = True
 
 # ================= SERVO / TRACKING SETTINGS =================
 
@@ -37,7 +37,7 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # ============================================================
 # None discovers by advertised name (imu-N or wearable-N). Set a BLE address
 # here to select a specific device; Classic Bluetooth addresses may differ.
-BT_DEVICES = dict.fromkeys(DEVICE_NAMES)
+BT_DEVICES = {"climbtrics-imu-1": None} # dict.fromkeys(DEVICE_NAMES)
 
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
@@ -151,7 +151,7 @@ def run():
                 "left_calf": get_emg_rms(
                     "climbtrics-imu-3", frame_time
                 ),
-                "right_calf": get_emg_rms(
+                "left_forearm": get_emg_rms(
                     "climbtrics-imu-1", frame_time
                 )
             }

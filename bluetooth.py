@@ -124,7 +124,7 @@ def decode_notification(kind, data):
     return Batch(kind, timestamp, index, SAMPLE_RATES[kind], samples)
 
 
-async def receive_device(name, device, queue):
+async def receive_device(name, device, queue, connected_event=None):
     disconnected = asyncio.Event()
     legacy = FrameDecoder()
     notifications = 0
@@ -175,6 +175,8 @@ async def receive_device(name, device, queue):
             # Let the firmware enforce minimum MTU. BlueZ's public mtu_size
             # can report 23 even when a larger MTU has been negotiated.
             set_connected(name, True)
+            if connected_event is not None:
+                connected_event.set()
             print(f"[{name}/{DEVICE_LOCATIONS[name]}] BLE connected to {device.address} "
                   f"({'compact' if compact else 'legacy'} protocol)", flush=True)
             while not disconnected.is_set():
@@ -203,67 +205,113 @@ async def consume_batches(queue):
 
 
 async def run_ble(stop_event, device_addresses=None):
-    """Share one scanner across wearables; reconnect without RFCOMM bindings.
+    """Connect sequentially, then maintain concurrent BLE notification sessions.
 
-    Keys are logical names from DEVICE_LOCATIONS. Values are optional BLE
-    addresses; None discovers by name. The wearable-N naming is also accepted.
+    Scanning is stopped before opening each connection. Missing or disconnected
+    wearables are retried while successfully connected wearables keep streaming.
     """
-    targets = dict(device_addresses) if device_addresses is not None else dict.fromkeys(DEVICE_LOCATIONS)
+    targets = (dict(device_addresses) if device_addresses is not None
+               else dict.fromkeys(DEVICE_LOCATIONS))
     for name, address in targets.items():
         if name not in DEVICE_LOCATIONS:
             raise ValueError(f"Unknown Climbtrics wearable: {name}")
-        if address is not None and (not isinstance(address, str) or address.startswith('/dev/')):
-            raise ValueError(f"{name}: configure a BLE address or None, not an RFCOMM port")
-    queue = asyncio.Queue(maxsize=512)
-    sessions = {}
-    retry_at = {}
-    consumer = asyncio.create_task(consume_batches(queue))
+        if address is not None and (
+            not isinstance(address, str) or address.startswith('/dev/')
+        ):
+            raise ValueError(f"{name}: expected a BLE address or None")
 
-    async def session(name, device):
+    queue = asyncio.Queue(maxsize=512)
+    consumer = asyncio.create_task(consume_batches(queue))
+    sessions = {}
+    retry_at = {name: 0.0 for name in targets}
+
+    async def session(name, device, connected_event):
         try:
-            await receive_device(name, device, queue)
+            await receive_device(name, device, queue, connected_event)
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:
-            print(f"[{name}] BLE: {exc}; retrying in {RECONNECT_DELAY:g}s", flush=True)
+            print(f"[{name}] Connection/stream error: {exc}", flush=True)
         finally:
             retry_at[name] = time.monotonic() + RECONNECT_DELAY
 
-    def discovered(device, advertisement):
-        if stop_event.is_set():
-            return
-        advertised_name = advertisement.local_name or device.name
-        for name, address in targets.items():
-            if name in sessions and not sessions[name].done():
-                continue
-            if time.monotonic() < retry_at.get(name, 0):
-                continue
-            matches = (device.address.lower() == address.lower() if address else
-                       advertised_name in (name, name.replace('-imu-', '-wearable-')))
-            if matches:
-                sessions[name] = asyncio.create_task(session(name, device))
-                break
-
     try:
-        async with BleakScanner(detection_callback=discovered):
-            while not stop_event.is_set():
-                if consumer.done():
-                    consumer.result()
-                await asyncio.sleep(0.1)
+        while not stop_event.is_set():
+            if consumer.done():
+                consumer.result()
+
+            # Remove old sessions so disconnected devices can reconnect.
+            for name, task in list(sessions.items()):
+                if task.done():
+                    try:
+                        task.result()
+                    except asyncio.CancelledError:
+                        pass
+                    del sessions[name]
+
+            pending = [name for name in targets
+                       if name not in sessions and time.monotonic() >= retry_at[name]]
+            if not pending:
+                await asyncio.sleep(0.5)
+                continue
+
+            # Collect advertisements for a limited time, and fully stop the
+            # scanner before attempting a connection (BlueZ adapter friendly).
+            print(f"[BLE] Scanning for: {', '.join(pending)}", flush=True)
+            discovered = await BleakScanner.discover(timeout=3.0, return_adv=True)
+            matches = {}
+            for device, advertisement in discovered.values():
+                advertised_name = advertisement.local_name or device.name or ""
+                print(f"[BLE] Found {advertised_name!r} @ {device.address}", flush=True)
+                for name in pending:
+                    address = targets[name]
+                    name_matches = advertised_name in (
+                        name, name.replace('-imu-', '-wearable-')
+                    )
+                    if ((address and device.address.lower() == address.lower()) or
+                            (address is None and name_matches)):
+                        matches.setdefault(name, device)
+
+            # Establish one new connection per scan cycle; wait for its BLE
+            # subscriptions to start before scanning for another wearable.
+            candidate = next(((name, matches[name]) for name in pending
+                              if name in matches), None)
+            if candidate is None:
+                print("[BLE] No pending wearables found; retrying", flush=True)
+                await asyncio.sleep(0.5)
+                continue
+
+            name, device = candidate
+            print(f"[BLE] Connecting {name} @ {device.address}", flush=True)
+            connected_event = asyncio.Event()
+            task = asyncio.create_task(session(name, device, connected_event))
+            sessions[name] = task
+            try:
+                wait_ready = asyncio.create_task(connected_event.wait())
+                done, _ = await asyncio.wait(
+                    (wait_ready, task), timeout=15.0,
+                    return_when=asyncio.FIRST_COMPLETED
+                )
+                if wait_ready in done and connected_event.is_set():
+                    print(f"[BLE] {name} subscribed; connecting remaining devices", flush=True)
+                elif task in done:
+                    print(f"[BLE] {name} connection exited before subscription", flush=True)
+                else:
+                    print(f"[BLE] {name} connection timeout; retrying later", flush=True)
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                    retry_at[name] = time.monotonic() + RECONNECT_DELAY
+            finally:
+                wait_ready.cancel()
+                await asyncio.gather(wait_ready, return_exceptions=True)
+            await asyncio.sleep(0.3)
     finally:
         for task in sessions.values():
             task.cancel()
         await asyncio.gather(*sessions.values(), return_exceptions=True)
-        if not consumer.done():
-            drained = asyncio.create_task(queue.join())
-            try:
-                await asyncio.wait((drained, consumer), return_when=asyncio.FIRST_COMPLETED)
-            finally:
-                drained.cancel()
-                await asyncio.gather(drained, return_exceptions=True)
-        consumer_error = consumer.exception() if consumer.done() and not consumer.cancelled() else None
+        # The consumer writes incoming batches independently of BLE sessions.
         consumer.cancel()
         await asyncio.gather(consumer, return_exceptions=True)
-        if consumer_error is not None:
-            raise consumer_error
 
 
 def run_bluetooth(stop_event, device_addresses=None):
