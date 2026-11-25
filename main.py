@@ -11,6 +11,7 @@ from sensors import (
     get_emg_rms
 )
 from pose import (
+    WireframeJitterCheck,
     create_pose_landmarker,
     detect_pose,
     landmarks_to_points,
@@ -25,6 +26,7 @@ from fusion import fuse_pose, enable_fusion, save_fusion_calibration
 # Set True to collect visible calibration data and enable corrections ONLY
 # once each limb is sufficiently calibrated.
 ENABLE_IMU_FUSION = True
+SHOW_WIREFRAME_JITTER = True
 
 # ================= SERVO / TRACKING SETTINGS =================
 
@@ -74,6 +76,7 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
+    jitter_check = WireframeJitterCheck() if SHOW_WIREFRAME_JITTER else None
     enable_fusion(ENABLE_IMU_FUSION)
 
     try:
@@ -110,6 +113,7 @@ def run():
 
             points = None
             target = None
+            world_lms = None
 
             if pose_result.pose_landmarks:
 
@@ -137,6 +141,15 @@ def run():
 
                 draw_pose(annotated, points)
                 target = track_point(landmarks)
+
+            if jitter_check is not None:
+                unstable_joints = jitter_check.update(points, frame_time, world_lms)
+                if unstable_joints:
+                    orange = (0, 165, 255)
+                    for joint in unstable_joints:
+                        cv2.circle(annotated, points[joint], 9, orange, 2)
+                    cv2.putText(annotated, "Wireframe jitter", (10, height - 65),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
 
             # ====================================================
             # GET EMG FEATURES

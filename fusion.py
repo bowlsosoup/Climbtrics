@@ -4,14 +4,17 @@ import numpy as np
 
 ENTER_FRAMES = 2
 EXIT_FRAMES = 2
-OCCLUSION_PROX_THRESHOLD = 0.7
-OCCLUSION_DIST_THRESHOLD = 0.2
+OCCLUSION_PROX_THRESHOLD_ARM = 0.7
+OCCLUSION_DIST_THRESHOLD_ARM = 0.2
+OCCLUSION_PROX_THRESHOLD_LEG = 0.8
+OCCLUSION_DIST_THRESHOLD_LEG = 0.2
+
 
 # placement -> (anchor, proximal, distal, upper bone key, lower bone key)
 LIMBS = {
     "left_forearm": (11, 13, 15, "left_upper_arm", "left_forearm"),
     # "right_forearm": (12, 14, 16, "right_upper_arm", "right_forearm"),
-    # "left_calf": (23, 25, 27, "left_thigh", "left_calf"),
+    "left_calf": (23, 25, 27, "left_thigh", "left_calf"),
     # "right_calf": (24, 26, 28, "right_thigh", "right_calf"),
 }
 
@@ -49,10 +52,16 @@ class LimbFusion:
             visibility_distal = float(getattr(landmarks[distal], "visibility", 0) or 0)
 
             next_mode = state["mode"]
-            if visibility_prox < OCCLUSION_PROX_THRESHOLD or visibility_distal < OCCLUSION_DIST_THRESHOLD:
-                next_mode = "occlusion"
+            if name == "left_forearm":
+                if visibility_prox < OCCLUSION_PROX_THRESHOLD_ARM or visibility_distal < OCCLUSION_DIST_THRESHOLD_ARM:
+                    next_mode = "occlusion"
+                else:
+                    next_mode = "camera"
             else:
-                next_mode = "camera"
+                if visibility_prox < OCCLUSION_PROX_THRESHOLD_LEG or visibility_distal < OCCLUSION_PROX_THRESHOLD_LEG:
+                    next_mode = "occlusion"
+                else:
+                    next_mode = "camera"
             if next_mode != state["pending_mode"]:
                 state["pending_mode"] = next_mode
                 state["mode_frames"] = 0
