@@ -25,14 +25,12 @@ from conditions import ConditionDetector, draw_conditions
 from fusion import fuse_pose, enable_fusion, save_fusion_calibration
 
 # ================= IMU POSE CORRECTION =================
-# False = identical camera pose output to the original implementation.
-# Set True to collect visible calibration data and enable corrections ONLY
-# once each limb is sufficiently calibrated.
+# Enables occlusion tracking and logs requests for future IMU correction.
 ENABLE_IMU_FUSION = True
 SHOW_WIREFRAME_JITTER = True
 # Change in the acceleration vector over up to 0.10 s, in m/s².
 ARM_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
-LEG_JITTER_ACCEL_THRESHOLD_M_S2 = 1.5
+LEG_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
 JITTER_ACCEL_THRESHOLDS = {
     "climbtrics-imu-1": ARM_JITTER_ACCEL_THRESHOLD_M_S2,
     "climbtrics-imu-3": LEG_JITTER_ACCEL_THRESHOLD_M_S2,
@@ -86,7 +84,8 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
-    jitter_check = WireframeJitterCheck() if SHOW_WIREFRAME_JITTER else None
+    jitter_check = (WireframeJitterCheck()
+                    if SHOW_WIREFRAME_JITTER or ENABLE_IMU_FUSION else None)
     enable_fusion(ENABLE_IMU_FUSION)
 
     try:
@@ -121,21 +120,17 @@ def run():
             # CAMERA POSE + SENSOR FUSION
             # ====================================================
 
-            points = None
+            camera_points = None
+            landmarks = None
             target = None
             world_lms = None
             imu_samples = {}
 
             if pose_result.pose_landmarks:
-
                 landmarks = pose_result.pose_landmarks[0]
-
                 camera_points = landmarks_to_points(
                     landmarks, width, height
                 )
-
-                # Camera pixels remain untouched unless *both* distal joints
-                # are persistently occluded and 3D/IMU calibration is valid.
                 # Query after inference so IMU packets arriving during inference
                 # can bracket the frame's capture timestamp (no waiting).
                 world_lms = (pose_result.pose_world_landmarks[0]
@@ -143,16 +138,10 @@ def run():
                              else None)
                 imu_samples = (get_imu_samples(frame_time)
                                if ENABLE_IMU_FUSION or jitter_check is not None else {})
-                points = fuse_pose(
-                    camera_points, landmarks, sensor_snapshot, frame_time,
-                    world_landmarks=world_lms,
-                    image_size=(width, height),
-                    imu_samples=imu_samples,
-                )
-
-                draw_pose(annotated, points)
                 target = track_point(landmarks)
 
+            moving_limbs = ()
+            unstable_joints = None
             if jitter_check is not None:
                 moving_limbs = tuple(
                     DEVICE_LOCATIONS[device] for device in JITTER_IMU_DEVICES
@@ -162,18 +151,29 @@ def run():
                     )
                 )
                 unstable_joints = jitter_check.update(
-                    points, frame_time, world_lms, moving_limbs=moving_limbs
+                    camera_points, frame_time, world_lms, moving_limbs=moving_limbs
                 )
-                if moving_limbs or unstable_joints:
-                    orange = (0, 165, 255)
-                    for joint in unstable_joints:
-                        cv2.circle(annotated, points[joint], 9, orange, 2)
-                    jitter_status = "Wireframe jitter"
-                    if moving_limbs:
-                        paused = ", ".join(limb.replace("_", " ") for limb in moving_limbs)
-                        jitter_status += f" | paused: {paused}"
-                    cv2.putText(annotated, jitter_status, (10, height - 65),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
+
+            points = fuse_pose(
+                camera_points, landmarks, sensor_snapshot, frame_time,
+                world_landmarks=world_lms,
+                image_size=(width, height),
+                imu_samples=imu_samples,
+                unstable_joints=unstable_joints,
+            )
+            if points is not None:
+                draw_pose(annotated, points)
+
+            if SHOW_WIREFRAME_JITTER and (moving_limbs or unstable_joints):
+                orange = (0, 165, 255)
+                for joint in unstable_joints:
+                    cv2.circle(annotated, points[joint], 9, orange, 2)
+                jitter_status = "Wireframe jitter"
+                if moving_limbs:
+                    paused = ", ".join(limb.replace("_", " ") for limb in moving_limbs)
+                    jitter_status += f" | paused: {paused}"
+                cv2.putText(annotated, jitter_status, (10, height - 65),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
 
             # ====================================================
             # GET EMG FEATURES

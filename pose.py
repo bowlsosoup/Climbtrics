@@ -12,6 +12,13 @@ MIN_VISIBILITY = 0.5
 TORSO = (11, 12, 23, 24)
 EMG_DOMINANT_LEG_THRESHOLD = 0.30  # 30%
 
+LIMB_JOINTS = {
+    "left_forearm": (11, 13, 15),
+    "right_forearm": (12, 14, 16),
+    "left_calf": (23, 25, 27, 29),
+    "right_calf": (24, 26, 28, 30),
+}
+
 POSE_CONNECTIONS = [
     (0, 1), (1, 2), (2, 3), (0, 4), (4, 5), (5, 6), (3, 7), (6, 8), (9, 10),
     (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
@@ -61,10 +68,6 @@ def track_point(landmarks):
 class WireframeJitterCheck:
     """Flag abrupt image motion when the 3D pose also distorts a body segment."""
 
-    LIMB_JOINTS = {
-        "left_forearm": (11, 13, 15),
-        "left_calf": (23, 25, 27, 29),
-    }
     TRACKED_JOINTS = np.array([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30])
     TRACKED_SEGMENTS = np.array([
         (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
@@ -104,7 +107,7 @@ class WireframeJitterCheck:
             return ()
         paused_joints = np.zeros(len(pixels), dtype=bool)
         for limb in moving_limbs:
-            paused_joints[list(self.LIMB_JOINTS.get(limb, ()))] = True
+            paused_joints[list(LIMB_JOINTS.get(limb, ()))] = True
         active_joints = self.TRACKED_JOINTS[~paused_joints[self.TRACKED_JOINTS]]
         xyz = np.array([(lm.x, lm.y, lm.z) for lm in world_landmarks], dtype=float)
         if not np.all(np.isfinite(xyz[active_joints])):

@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from pose import LIMB_JOINTS
+
 ENTER_FRAMES = 2
 EXIT_FRAMES = 2
 OCCLUSION_PROX_THRESHOLD_ARM = 0.7
@@ -13,10 +15,16 @@ OCCLUSION_DIST_THRESHOLD_LEG = 0.2
 # placement -> (anchor, proximal, distal, upper bone key, lower bone key)
 LIMBS = {
     "left_forearm": (11, 13, 15, "left_upper_arm", "left_forearm"),
-    # "right_forearm": (12, 14, 16, "right_upper_arm", "right_forearm"),
+    "right_forearm": (12, 14, 16, "right_upper_arm", "right_forearm"),
     "left_calf": (23, 25, 27, "left_thigh", "left_calf"),
     # "right_calf": (24, 26, 28, "right_thigh", "right_calf"),
 }
+
+
+def apply_imu_correction(limb, reason):
+    """Log when the future camera correction would run."""
+    print(f"[fusion placeholder] limb={limb} reason={reason}")
+
 
 def world_points(world_landmarks):
     if world_landmarks is None or len(world_landmarks) < 33:
@@ -33,17 +41,15 @@ class LimbFusion:
         self.last_metadata = {}
 
     def fuse(self, camera_points, landmarks, world_landmarks, imu_samples,
-             capture_time, image_size):
+             capture_time, image_size, *, unstable_joints=None):
         points = list(camera_points) if camera_points is not None else None
-        if points is None or not self.enabled or landmarks is None:
-            self.last_metadata = {i: {"source": "camera", "confidence":
-                float(getattr(landmarks[i], "visibility", 0) or 0)}
-                for i in range(len(points or []))} if landmarks is not None else {}
-            return points
-        xyz = world_points(world_landmarks)
         self.last_metadata = {i: {"source": "camera", "confidence":
-            float(getattr(lm, "visibility", 0.) or 0.)} for i, lm in enumerate(landmarks)}
-        if xyz is None or image_size is None:
+            float(getattr(lm, "visibility", 0.) or 0.)}
+            for i, lm in enumerate(landmarks)} if landmarks is not None else {}
+        if (points is None or not self.enabled or landmarks is None
+                or world_points(world_landmarks) is None or image_size is None):
+            for state in self.modes.values():
+                state.update(mode="camera", pending_mode="camera", mode_frames=0)
             return points
 
         for name, (_, prox, distal, _, _) in LIMBS.items():
@@ -52,7 +58,7 @@ class LimbFusion:
             visibility_distal = float(getattr(landmarks[distal], "visibility", 0) or 0)
 
             next_mode = state["mode"]
-            if name == "left_forearm":
+            if name.endswith("_forearm"):
                 if visibility_prox < OCCLUSION_PROX_THRESHOLD_ARM or visibility_distal < OCCLUSION_DIST_THRESHOLD_ARM:
                     next_mode = "occlusion"
                 else:
@@ -74,6 +80,15 @@ class LimbFusion:
                 f"(joint {prox} visibility={visibility_prox:.2f}, "
                 f"joint {distal} visibility={visibility_distal:.2f})")
 
+        if unstable_joints is not None:
+            unstable = set(unstable_joints)
+            for limb, joints in LIMB_JOINTS.items():
+                if unstable.intersection(joints):
+                    apply_imu_correction(limb, "jitter")
+                elif (limb.endswith("_forearm")
+                      and self.modes.get(limb, {}).get("mode") == "occlusion"):
+                    apply_imu_correction(limb, "occlusion")
+
         return points
 
 
@@ -94,7 +109,9 @@ def fusion_metadata():
 
 
 def fuse_pose(camera_points, camera_landmarks, sensor_snapshot, frame_time,
-              *, world_landmarks=None, image_size=None, imu_samples=None):
+              *, world_landmarks=None, image_size=None, imu_samples=None,
+              unstable_joints=None):
     """Drop-in replacement; old four-argument calls are camera-only safe."""
     return _default_engine.fuse(camera_points, camera_landmarks, world_landmarks,
-                                imu_samples, frame_time, image_size)
+                                imu_samples, frame_time, image_size,
+                                unstable_joints=unstable_joints)

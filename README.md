@@ -77,3 +77,6 @@ rfcomm4: 14:2B:2F:DB:46:4A channel 1 closed [tty-attached]
 
 sudo rfcomm bind 1 14:2B:2F:DB:BC:5A 1
 sudo rfcomm bind 2 94:54:C5:F1:B8:9A 1
+
+Device 1C:DB:D4:EA:EA:F6 climbtrics-imu-3
+Device 1C:DB:D4:EA:C6:BE climbtrics-imu-1
