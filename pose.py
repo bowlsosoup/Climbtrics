@@ -1,4 +1,5 @@
 from collections import deque
+from statistics import median
 
 import cv2
 import mediapipe as mp
@@ -60,6 +61,10 @@ def track_point(landmarks):
 class WireframeJitterCheck:
     """Flag abrupt image motion when the 3D pose also distorts a body segment."""
 
+    LIMB_JOINTS = {
+        "left_forearm": (11, 13, 15),
+        "left_calf": (23, 25, 27, 29),
+    }
     TRACKED_JOINTS = np.array([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30])
     TRACKED_SEGMENTS = np.array([
         (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
@@ -68,67 +73,90 @@ class WireframeJitterCheck:
     ])
     WINDOW_FRAMES = 5
     JITTER_HITS = 2
-    JITTER_FRACTION = 0.1
-    JUMP_FRACTION = 0.15
+    JITTER_FRACTION = 0.03
+    MIN_JITTER_PIXELS = 2.0
+    JUMP_FRACTION = 0.10
+    MIN_JUMP_PIXELS = 6.0
     MAX_FRAME_GAP = 0.25
     LENGTH_WINDOW_FRAMES = 9
     MIN_LENGTH_FRAMES = 3
-    LENGTH_CHANGE_FRACTION = 0.25
-    MIN_LENGTH_CHANGE_METRES = 0.03
+    LENGTH_CHANGE_FRACTION = 0.05
+    MIN_LENGTH_CHANGE_METRES = 0.01
 
     def __init__(self):
         self.frames = deque(maxlen=3)
         self.recent_errors = deque(maxlen=self.WINDOW_FRAMES)
-        self.segment_lengths = deque(maxlen=self.LENGTH_WINDOW_FRAMES)
+        self.segment_lengths = [
+            deque(maxlen=self.LENGTH_WINDOW_FRAMES) for _ in self.TRACKED_SEGMENTS
+        ]
 
     def _reset(self):
         self.frames.clear()
         self.recent_errors.clear()
-        self.segment_lengths.clear()
+        for history in self.segment_lengths:
+            history.clear()
 
-    def update(self, points, timestamp, world_landmarks=None):
+    def update(self, points, timestamp, world_landmarks=None, *, moving_limbs=()):
         pixels = np.array(points, dtype=float)
         if (pixels.shape != (33, 2) or not np.all(np.isfinite(pixels))
                 or world_landmarks is None or len(world_landmarks) != 33):
             self._reset()
             return ()
+        paused_joints = np.zeros(len(pixels), dtype=bool)
+        for limb in moving_limbs:
+            paused_joints[list(self.LIMB_JOINTS.get(limb, ()))] = True
+        active_joints = self.TRACKED_JOINTS[~paused_joints[self.TRACKED_JOINTS]]
         xyz = np.array([(lm.x, lm.y, lm.z) for lm in world_landmarks], dtype=float)
-        if not np.all(np.isfinite(xyz[self.TRACKED_JOINTS])):
+        if not np.all(np.isfinite(xyz[active_joints])):
             self._reset()
             return ()
 
         if self.frames and not 0 < timestamp - self.frames[-1][0] <= self.MAX_FRAME_GAP:
             self._reset()
-        self.frames.append((timestamp, pixels))
+
+        self.frames.append((timestamp, pixels, paused_joints))
+        # Clear old votes only for the moving joints.
+        for errors in self.recent_errors:
+            errors[paused_joints[self.TRACKED_JOINTS]] = False
 
         # Projected lengths change as a limb turns. Compare world lengths instead.
         start, end = self.TRACKED_SEGMENTS.T
         lengths = np.linalg.norm(xyz[end] - xyz[start], axis=1)
-        if len(self.segment_lengths) < self.MIN_LENGTH_FRAMES:
-            self.segment_lengths.append(lengths)
+        active_segments = ~(paused_joints[start] | paused_joints[end])
+        stretched = np.zeros(len(lengths), dtype=bool)
+        for idx in np.flatnonzero(active_segments):
+            history = self.segment_lengths[idx]
+            if len(history) >= self.MIN_LENGTH_FRAMES:
+                baseline = median(history)
+                tolerance = max(self.MIN_LENGTH_CHANGE_METRES,
+                                self.LENGTH_CHANGE_FRACTION * baseline)
+                stretched[idx] = abs(lengths[idx] - baseline) > tolerance
+            history.append(lengths[idx])
+        if len(self.frames) < 3:
             return ()
-        baseline = np.median(self.segment_lengths, axis=0)
-        self.segment_lengths.append(lengths)
-        tolerance = np.maximum(self.MIN_LENGTH_CHANGE_METRES,
-                               self.LENGTH_CHANGE_FRACTION * baseline)
-        stretched = np.abs(lengths - baseline) > tolerance
         distorted = np.isin(self.TRACKED_JOINTS, self.TRACKED_SEGMENTS[stretched])
 
-        (first_time, first), (previous_time, previous), _ = self.frames
+        (first_time, first, _), (previous_time, previous, _), _ = self.frames
+        # Motion prediction requires three quiet frames for each joint.
+        recently_paused = np.logical_or.reduce([paused for _, _, paused in self.frames])
+        eligible = distorted & ~recently_paused[self.TRACKED_JOINTS]
         # Predict from the last two frames, accounting for uneven frame times.
         step = (timestamp - previous_time) / (previous_time - first_time)
         predicted = previous + (previous - first) * step
         error = np.linalg.norm((pixels - predicted)[self.TRACKED_JOINTS], axis=1)
 
         # Shoulder-to-hip length keeps the thresholds comparable across distances.
-        torso_lengths = [np.linalg.norm(frame[[11, 12]] - frame[[23, 24]], axis=1)
-                         for _, frame in self.frames]
-        torso_scale = float(np.median(torso_lengths))
-        jitter_threshold = max(3.0, self.JITTER_FRACTION * torso_scale)
-        self.recent_errors.append(distorted & (error >= jitter_threshold))
+        torso_lengths = []
+        for _, frame, paused in self.frames:
+            usable = ~(paused[[11, 12]] | paused[[23, 24]])
+            lengths_px = np.linalg.norm(frame[[11, 12]] - frame[[23, 24]], axis=1)
+            torso_lengths.extend(lengths_px[usable])
+        torso_scale = float(np.median(torso_lengths)) if torso_lengths else 0.0
+        jitter_threshold = max(self.MIN_JITTER_PIXELS, self.JITTER_FRACTION * torso_scale)
+        self.recent_errors.append(eligible & (error >= jitter_threshold))
         jitter = np.count_nonzero(self.recent_errors, axis=0) >= self.JITTER_HITS
-        jump = error >= max(8.0, self.JUMP_FRACTION * torso_scale)
-        return tuple(self.TRACKED_JOINTS[distorted & (jitter | jump)])
+        jump = error >= max(self.MIN_JUMP_PIXELS, self.JUMP_FRACTION * torso_scale)
+        return tuple(self.TRACKED_JOINTS[eligible & (jitter | jump)])
 
 
 # def arm_direction(elbow, wrist):

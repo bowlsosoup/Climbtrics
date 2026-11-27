@@ -35,8 +35,9 @@ constexpr uint8_t IMU_CTRL1_XL = 0x10;
 constexpr uint8_t IMU_CTRL2_G = 0x11;
 constexpr uint8_t IMU_CTRL3_C = 0x12;
 constexpr uint8_t IMU_OUTX_L_G = 0x22;
-// CTRL1_XL=0x40: 104Hz, +/-2g; CTRL2_G=0x40: 104Hz, +/-250 dps.
-constexpr float ACCEL_G_PER_COUNT = 0.000061f;
+// LSM6DSO32: CTRL1_XL=0x40 selects 104 Hz and +/-4 g.
+// CTRL2_G=0x40 selects 104 Hz and +/-250 dps.
+constexpr float ACCEL_G_PER_COUNT = 0.000122f;
 constexpr float GYRO_DPS_PER_COUNT = 0.00875f;
 
 // Software fusion/sample frequency; batch transmissions occur at F / batch size.
@@ -432,7 +433,7 @@ bool beginImu() {
       }
       imuWhoAmI = id;
       Wire.setClock(100000);
-      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104Hz +/-2g +/-250dps\n", addr, id);
+      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104Hz +/-4g +/-250dps\n", addr, id);
       return true;
     }
     imuAddress = 0;
@@ -484,8 +485,7 @@ void setup() {
   for (float &bias : gyroBias) bias /= CALIBRATION_SAMPLES;
   Serial.printf("[IMU] gyro bias deg/s: %.5f, %.5f, %.5f\n",
                 gyroBias[0], gyroBias[1], gyroBias[2]);
-  // Check static gravity magnitude; a previous sketch reported ~0.51g,
-  // which is suspicious and should not be silently treated as correct.
+  // Check the acceleration scale against gravity while the wearable is still.
   float accelNow[3], gyroNow[3];
   if (readImu(accelNow, gyroNow)) {
     const float gravityG = sqrtf(accelNow[0]*accelNow[0] +
