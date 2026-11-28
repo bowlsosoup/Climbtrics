@@ -11,11 +11,12 @@ pcb/wearable_v2/Project Logs for wearable_v2/**
 
 pcb/wearable_esp32/__Previews/**
 pcb/wearable_esp32/History/**
-pcb/wearable_esp32/Project Logs for wearable_v2/**
+pcb/wearable_esp32/Project Logs for wearable_esp32/**
 
 pcb/ChargerBoard/__Previews/**
 pcb/ChargerBoard/History/**
-pcb/ChargerBoard/Project Logs for wearable_v2/**
+pcb/ChargerBoard/Project Logs for ChargerBoard/**
+pcb/ChargerBoard/Project Logs for Charging_Base_v2/**
 #ignore install file
 install.sh
 
