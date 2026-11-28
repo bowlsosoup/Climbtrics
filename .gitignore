@@ -1,8 +1,10 @@
 #ignore __pycache__
 __pycache__/**
+rpi5/__pycache__/**
 
 #ignore wearable data files
 wearable_data/**
+rpi5/wearable_data/**
 
 #ignore altium files
 pcb/wearable_v2/__Previews/**

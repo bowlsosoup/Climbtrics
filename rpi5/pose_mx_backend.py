@@ -5,6 +5,7 @@ the ClimbTrics app, now with a BlazePose *detector* stage.
     landmarker = create_pose_landmarker()
     result = detect_pose(frame_bgr, landmarker, timestamp_ms)
     result.pose_landmarks[0][i].x / .y / .z / .visibility / .presence   (normalized 0..1)
+    result.pose_world_landmarks[0][i].x / .y / .z                       (metres)
 
 Pipeline
   * Detector (224x224)  : finds the climber and returns two points (hip center +
@@ -17,7 +18,8 @@ Pipeline
                           points 33/34 once tracking.
 
 Environment variables
-  POSE_DFP          landmark DFP            (default pose_landmark_lite.dfp)
+  POSE_DFP          landmark DFP            (default pose_landmark_full.dfp)
+  POSE_FLAG_IS_LOGIT  set to 1 for a DFP exporting the raw pose score
   POSE_DET_DFP      detector DFP            (default pose_detection.dfp)
   POSE_DET_TFLITE   CPU fallback detector   (default pose_detector.tflite)
   POSE_DET_BACKEND  auto | mx | cpu         (default auto: MX first, CPU on failure)
@@ -35,6 +37,7 @@ from memryx import AsyncAccl
 
 # ---------------- settings ----------------
 DFP = os.environ.get("POSE_DFP", "pose_landmark_full.dfp")
+POSE_FLAG_IS_LOGIT = os.environ.get("POSE_FLAG_IS_LOGIT", "0") == "1"
 DET_DFP = os.environ.get("POSE_DET_DFP", "pose_detection.dfp")
 DET_TFLITE = os.environ.get("POSE_DET_TFLITE", "pose_detector.tflite")
 DET_BACKEND = os.environ.get("POSE_DET_BACKEND", "auto").lower()
@@ -65,7 +68,7 @@ HM_SIZE = 64               # heatmap resolution
 DET_SIZE = 224            # detector input size
 DET_THRESH = 0.5           # detector confidence
 DET_NORM = "-1_1"          # detector input range: "-1_1" (MediaPipe default) or "0_1"
-DET_STARTUP_TIMEOUT = 3.0  # seconds with no MX detector output before falling back to CPU
+DET_OUTPUT_TIMEOUT = 3.0  # seconds without detector output during a full-frame search
 N_ANCHORS = 2254
 # ------------------------------------------
 
@@ -168,7 +171,7 @@ class Landmark:
 @dataclass
 class PoseResult:
     pose_landmarks: list = field(default_factory=list)        # [[Landmark x33]] or []
-    pose_world_landmarks: list = field(default_factory=list)  # not provided by this backend
+    pose_world_landmarks: list = field(default_factory=list)  # [[Landmark x33]] or []
     segmentation_masks: object = None
 
 
@@ -275,9 +278,9 @@ class MxDetector:
         self._pending = deque()
         self._det = None
         self._submitted = 0
-        self._done = 0
         self._min_seq = 1
         self._first_submit = None
+        self._last_output = None
         self._printed = False
 
         print("Loading detector", dfp)
@@ -315,14 +318,18 @@ class MxDetector:
         """Drop any pending detection and ignore frames submitted before now."""
         with self._cond:
             self._det = None
+            self._slot = None
             self._min_seq = self._submitted + 1
+            self._first_submit = None
+            self._last_output = None
 
     def healthy(self):
         if self.error:
             return False
-        if (self._done == 0 and self._first_submit is not None
-                and time.monotonic() - self._first_submit > DET_STARTUP_TIMEOUT):
-            self.error = f"no output from chip detector after {DET_STARTUP_TIMEOUT:.0f}s"
+        with self._cond:
+            progress = self._last_output if self._last_output is not None else self._first_submit
+        if progress is not None and time.monotonic() - progress > DET_OUTPUT_TIMEOUT:
+            self.error = f"no output from chip detector for {DET_OUTPUT_TIMEOUT:.0f}s"
             return False
         return True
 
@@ -359,8 +366,8 @@ class MxDetector:
             reg, sc = assembled
             det = _decode_detection(reg, sc, self._anchors, padx, pady, s)
             with self._cond:
-                self._done += 1
-                if det is not None and seq >= self._min_seq:
+                if seq >= self._min_seq:
+                    self._last_output = time.monotonic()
                     self._det = det
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
@@ -450,11 +457,13 @@ class MxPoseLandmarker:
         self._filter = OneEuro(SMOOTH_MIN_CUTOFF, SMOOTH_BETA)   # landmark smoothing
         self._reset_hm_stats()
         self._hm_warned = False
+        self._world_warned = False
         self._hm_trust = np.zeros(39, dtype=bool)   # per joint: currently using the heatmap?
         self._misses = 0
         self._result = PoseResult()
         self._result_seq = 0
         self._submitted = 0
+        self._min_seq = 1                 # ignore landmark outputs from a lost crop
         self._pending = deque()           # per-frame info, in the order frames enter the chip
         self._slot = None                 # newest frame waiting for the chip
         self._cond = threading.Condition()
@@ -503,28 +512,31 @@ class MxPoseLandmarker:
         if self.error:
             raise RuntimeError(self.error)
         h, w = frame_bgr.shape[:2]
+        with self._cond:
+            M = self._roi
 
         # no lock: ask the detector where the climber is
-        if self._roi is None:
+        if M is None:
             if not self._detector.healthy():
                 self._fallback_detector()
             self._detector.submit(frame_bgr)
             det = self._detector.take()
-            if det is not None:
-                roi = roi_from_kps(det[0], det[1], w, h)
-                if roi is not None:
-                    self._roi = roi
-                    self._reset_tracking()
-                    self._misses = 0
-            if self._roi is None:
+            M = roi_from_kps(det[0], det[1], w, h) if det is not None else None
+            if M is None:
                 return self._result        # nobody there yet: don't waste a chip frame
-        M = self._roi
+            with self._cond:
+                self._roi = M
+                self._reset_tracking()
+                self._misses = 0
+            print("[pose] Person detected; tracking pose")
 
         crop = cv2.warpAffine(frame_bgr, M, (SIZE, SIZE),
                               flags=cv2.WARP_INVERSE_MAP | cv2.INTER_LINEAR)
         rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
 
         with self._cond:
+            if self._roi is None:
+                return self._result        # the callback lost the crop during preprocessing
             self._submitted += 1
             seq = self._submitted
             # replaces any frame the chip hasn't picked up yet (drop, don't queue)
@@ -532,7 +544,7 @@ class MxPoseLandmarker:
             self._cond.notify_all()
             if WAIT_FOR_RESULT:
                 self._cond.wait_for(
-                    lambda: self._result_seq >= seq or self._stop.is_set(),
+                    lambda: self._result_seq >= seq or self._roi is None or self._stop.is_set(),
                     timeout=WAIT_TIMEOUT)
         return self._result
 
@@ -561,7 +573,11 @@ class MxPoseLandmarker:
             if not self._printed:
                 print("Model outputs:", [np.asarray(o).shape for o in outs])
                 self._printed = True
-            self._decode(outs, M, w, h)
+            with self._cond:
+                if seq >= self._min_seq:
+                    self._decode(outs, M, w, h)
+                self._result_seq = seq
+                self._cond.notify_all()
 
             self._n += 1
             self._lat += time.perf_counter() - t_sub
@@ -580,9 +596,6 @@ class MxPoseLandmarker:
                 self._reset_hm_stats()
                 self._n, self._lat, self._t0 = 0, 0.0, now
 
-            with self._cond:
-                self._result_seq = seq
-                self._cond.notify_all()
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
             print("MX ERROR (output):", self.error)
@@ -590,12 +603,15 @@ class MxPoseLandmarker:
 
     def _decode(self, outs, M, w, h):
         landmarks, flag, hm = None, 0.0, None
+        world_xyz = None
         for o in outs:                     # identify outputs by element count
             a = np.asarray(o).reshape(-1)
             if a.size == 195:              # 39 landmarks x (x, y, z, visibility, presence)
                 landmarks = a.reshape(39, 5)
-            elif a.size == 1:              # pose-present logit
-                flag = float(sigmoid(a[0]))
+            elif a.size == 117:            # 39 world landmarks x (x, y, z) in metres
+                world_xyz = a.reshape(39, 3)[:33]
+            elif a.size == 1:              # Full/Lite export an activated probability
+                flag = float(sigmoid(a[0]) if POSE_FLAG_IS_LOGIT else a[0])
             elif a.size == HM_SIZE * HM_SIZE * 39:    # joint heatmaps
                 hm = a.reshape(HM_SIZE, HM_SIZE, 39)
 
@@ -635,7 +651,19 @@ class MxPoseLandmarker:
                 lm = [Landmark(float(pts[i, 0] / w), float(pts[i, 1] / h),
                                float(z[i]), float(vis[i]), float(pres[i]))
                       for i in range(33)]
-                self._result = PoseResult(pose_landmarks=[lm])
+                world = []
+                if world_xyz is not None and np.all(np.isfinite(world_xyz)):
+                    # Like MediaPipe, undo the ROI rotation while preserving
+                    # metric distances, the hip-centered origin, and depth.
+                    world_xy = world_xyz[:, :2] @ (M[:, :2] / scale).T
+                    world = [[Landmark(float(x), float(y), float(z_m),
+                                       point.visibility, point.presence)
+                              for (x, y), z_m, point in zip(world_xy, world_xyz[:, 2], lm)]]
+                elif not self._world_warned:
+                    print("WARNING: no usable world landmarks from the pose DFP; "
+                          "3D jitter checking is unavailable")
+                    self._world_warned = True
+                self._result = PoseResult(pose_landmarks=[lm], pose_world_landmarks=world)
                 return
 
         self._miss()
@@ -658,8 +686,11 @@ class MxPoseLandmarker:
         if self._misses >= MISS_LIMIT:
             self._result = PoseResult()    # no chip frames follow once unlocked: never stay stale
             self._roi = None
+            self._slot = None
+            self._min_seq = self._submitted + 1
             self._reset_tracking()
             self._detector.reset()         # ignore detections from before we lost the climber
+            print("[pose] Tracking lost; resuming full-frame detection")
 
     def close(self):
         self._stop.set()
