@@ -1,6 +1,7 @@
 """Decode and buffer Climbtrics BLE IMU/sEMG batches."""
 
 import csv
+import math
 from pathlib import Path
 import threading
 import time
@@ -19,6 +20,9 @@ DEVICE_LOCATIONS = {
 
 DEVICE_NAMES = list(DEVICE_LOCATIONS)
 SENSOR_TYPES = {1: "SEMG", 2: "IMU"}
+JITTER_IMU_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-3")
+JITTER_MOTION_WINDOW_S = 0.20
+JITTER_ACCEL_COMPARISON_S = 0.10
 
 MAX_SENSOR_AGE = 0.5
 HISTORY_LENGTH = 12000
@@ -317,6 +321,39 @@ def get_imu_samples(frame_time, before_s=0.40, after_s=0.10):
     return result
 
 
+def imu_motion_detected(imu_samples, frame_time, threshold_m_s2, *, device=None):
+    """Check one configured wearable, or either wearable when device is omitted."""
+    history_s = JITTER_MOTION_WINDOW_S + JITTER_ACCEL_COMPARISON_S
+    for name in JITTER_IMU_DEVICES:
+        if device is not None and name != device:
+            continue
+        recent = []
+        for sample in imu_samples.get(DEVICE_LOCATIONS[name], ()):
+            time_key = ("host_aligned_time" if sample.get("clock_ready")
+                        else "sample_monotonic_est")
+            sample_time = sample.get(time_key)
+            if (sample_time is None
+                    or not 0 <= frame_time - sample_time <= history_s):
+                continue
+
+            accel = sample.get("accel", ())
+            if len(accel) == 3 and all(math.isfinite(axis) for axis in accel):
+                recent.append((sample_time, accel))
+
+        # Comparing sensor-frame vectors cancels steady gravity and bias, while
+        # quick turns and changes in linear acceleration can both trip the gate.
+        previous = deque()
+        for sample_time, accel in sorted(recent):
+            while previous and sample_time - previous[0][0] > JITTER_ACCEL_COMPARISON_S:
+                previous.popleft()
+            if (frame_time - sample_time <= JITTER_MOTION_WINDOW_S
+                    and any(old_time < sample_time and math.dist(accel, old_accel) >= threshold_m_s2
+                            for old_time, old_accel in previous)):
+                return True
+            previous.append((sample_time, accel))
+    return False
+
+
 # ================= EMG PROCESSING =================
 
 # no longer using old camera frame timestamp relative samples to avoid sample loss - might need to change for fusion
@@ -379,7 +416,7 @@ def print_metrics():
 
     with sensor_lock:
         lines = [
-            "\n========== BLUETOOTH CLASSIC METRICS =========="
+            "\n========== BLE METRICS =========="
         ]
 
         for name, device in stats.items():

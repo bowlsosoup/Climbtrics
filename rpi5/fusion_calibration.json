@@ -1,14 +1,8 @@
 {
   "version": 1,
   "lengths": {
-    "left_upper_arm": 0.26046639602170685,
-    "right_upper_arm": 0.25575747799435977,
-    "left_forearm": 0.21943150456997135,
-    "right_forearm": 0.21969194282436486,
-    "left_thigh": 0.3443840816867861,
-    "right_thigh": 0.3713429620553631,
-    "right_calf": 0.3836938976726095,
-    "left_calf": 0.3754573627620307
+    "left_upper_arm": 0.26003539903340883,
+    "left_forearm": 0.21018347553485467
   },
   "alignments": {},
   "invalid_placements": [],

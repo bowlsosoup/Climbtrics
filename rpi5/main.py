@@ -9,9 +9,12 @@ from pantilt import PanTilt, PAN_MIN, PAN_MAX, TILT_CENTER_US
 #from bluetooth import run_ble
 from bluetooth import run_bluetooth
 from sensors import (
+    DEVICE_LOCATIONS,
     DEVICE_NAMES,
+    JITTER_IMU_DEVICES,
     get_sensor_snapshot,
     get_imu_samples,
+    imu_motion_detected,
     get_emg_rms
 )
 # from pose import (
@@ -25,7 +28,7 @@ from sensors import (
 # from pose import landmarks_to_points, draw_pose, track_point
 # from pose_mx_backend import create_pose_landmarker, detect_pose
 
-from pose import landmarks_to_points, draw_pose, track_point
+from pose import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
 
 if os.environ.get("POSE_BACKEND", "mx") == "cpu":
     from pose import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
@@ -39,7 +42,18 @@ from fusion import fuse_pose, enable_fusion, save_fusion_calibration
 # False = identical camera pose output to the original implementation.
 # Set True to collect visible calibration data and enable corrections ONLY
 # once each limb is sufficiently calibrated.
+
+# Enables occlusion tracking and logs requests for future IMU correction.
+
 ENABLE_IMU_FUSION = True
+SHOW_WIREFRAME_JITTER = True
+# Change in the acceleration vector over up to 0.10 s, in m/s².
+ARM_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
+LEG_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
+JITTER_ACCEL_THRESHOLDS = {
+    "climbtrics-imu-1": ARM_JITTER_ACCEL_THRESHOLD_M_S2,
+    "climbtrics-imu-3": LEG_JITTER_ACCEL_THRESHOLD_M_S2,
+}
 
 # ================= SERVO / TRACKING SETTINGS =================
 
@@ -52,7 +66,7 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # ============================================================
 # None discovers by advertised name (imu-N or wearable-N). Set a BLE address
 # here to select a specific device; Classic Bluetooth addresses may differ.
-BT_DEVICES = dict.fromkeys(DEVICE_NAMES)
+BT_DEVICES = dict.fromkeys(JITTER_IMU_DEVICES)
 
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
@@ -89,6 +103,8 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
+    jitter_check = (WireframeJitterCheck()
+                    if SHOW_WIREFRAME_JITTER or ENABLE_IMU_FUSION else None)
     enable_fusion(ENABLE_IMU_FUSION)
 
     try:
@@ -123,13 +139,15 @@ def run():
             # CAMERA POSE + SENSOR FUSION
             # ====================================================
 
-            points = None
+            points = None #check if needed
+            camera_points = None
+            landmarks = None
             target = None
+            world_lms = None
+            imu_samples = {}
 
             if pose_result.pose_landmarks:
-
                 landmarks = pose_result.pose_landmarks[0]
-
                 camera_points = landmarks_to_points(
                     landmarks, width, height
                 )
@@ -142,16 +160,43 @@ def run():
                              if getattr(pose_result, "pose_world_landmarks", None)
                              else None)
                 imu_samples = (get_imu_samples(frame_time)
-                               if ENABLE_IMU_FUSION else {})
-                points = fuse_pose(
-                    camera_points, landmarks, sensor_snapshot, frame_time,
-                    world_landmarks=world_lms,
-                    image_size=(width, height),
-                    imu_samples=imu_samples,
+                               if ENABLE_IMU_FUSION or jitter_check is not None else {})
+                target = track_point(landmarks)
+
+            moving_limbs = ()
+            unstable_joints = None
+            if jitter_check is not None:
+                moving_limbs = tuple(
+                    DEVICE_LOCATIONS[device] for device in JITTER_IMU_DEVICES
+                    if imu_motion_detected(
+                        imu_samples, frame_time,
+                        JITTER_ACCEL_THRESHOLDS[device], device=device
+                    )
+                )
+                unstable_joints = jitter_check.update(
+                    camera_points, frame_time, world_lms, moving_limbs=moving_limbs
                 )
 
+            points = fuse_pose(
+                camera_points, landmarks, sensor_snapshot, frame_time,
+                world_landmarks=world_lms,
+                image_size=(width, height),
+                imu_samples=imu_samples,
+                unstable_joints=unstable_joints,
+            )
+            if points is not None:
                 draw_pose(annotated, points)
-                target = track_point(landmarks)
+
+            if SHOW_WIREFRAME_JITTER and (moving_limbs or unstable_joints):
+                orange = (0, 165, 255)
+                for joint in unstable_joints:
+                    cv2.circle(annotated, points[joint], 9, orange, 2)
+                jitter_status = "Wireframe jitter"
+                if moving_limbs:
+                    paused = ", ".join(limb.replace("_", " ") for limb in moving_limbs)
+                    jitter_status += f" | paused: {paused}"
+                cv2.putText(annotated, jitter_status, (10, height - 65),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
 
             # ====================================================
             # GET EMG FEATURES
@@ -166,7 +211,7 @@ def run():
                 "left_calf": get_emg_rms(
                     "climbtrics-imu-3", frame_time
                 ),
-                "right_calf": get_emg_rms(
+                "left_forearm": get_emg_rms(
                     "climbtrics-imu-1", frame_time
                 )
             }

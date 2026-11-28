@@ -55,6 +55,8 @@ def make_data():
 
         "last_imu_ts": None,
         "last_emg_ts": None,
+        "last_imu_marker": None,
+        "last_emg_marker": None,
     }
 
 
@@ -125,63 +127,45 @@ def update_sensor_data():
         data = device_data[name]
 
         # -------- IMU --------
-
         for sample in streams["IMU"]:
-
+            # Host receipt times are monotonic across MCU restarts; unlike MCU
+            # microseconds, they do not reset when the wearable reboots.
+            marker = (sample["received_monotonic"], sample["sample_index"])
+            if data["last_imu_marker"] is not None and marker <= data["last_imu_marker"]:
+                continue
             ts = sample["device_timestamp_us"]
-
-            if data["last_imu_ts"] is not None:
-
-                if ts == data["last_imu_ts"]:
-                    continue
-
-                if ts < data["last_imu_ts"]:
-                    # Skip old history already processed.
-                    # A device timestamp reset after a reboot
-                    # can be handled by resetting this buffer.
-                    continue
-
+            if data["last_imu_ts"] is not None and ts < data["last_imu_ts"]:
+                for key in ("imu_time", "ax", "ay", "az", "roll", "pitch", "yaw"):
+                    data[key].clear()
             t = sample["sample_monotonic_est"] - start_time
-
             qw, qx, qy, qz = sample["quaternion"]
             ax, ay, az = sample["accel"]
-
-            roll, pitch, yaw = quaternion_to_euler(
-                qw, qx, qy, qz
-            )
-
+            roll, pitch, yaw = quaternion_to_euler(qw, qx, qy, qz)
             data["imu_time"].append(t)
-
             data["ax"].append(ax)
             data["ay"].append(ay)
             data["az"].append(az)
-
             data["roll"].append(roll)
             data["pitch"].append(pitch)
             data["yaw"].append(yaw)
-
             data["last_imu_ts"] = ts
+            data["last_imu_marker"] = marker
 
         # -------- sEMG --------
-
         new_emg = False
-
         for sample in streams["SEMG"]:
-
+            marker = (sample["received_monotonic"], sample["sample_index"])
+            if data["last_emg_marker"] is not None and marker <= data["last_emg_marker"]:
+                continue
             ts = sample["device_timestamp_us"]
-
-            if data["last_emg_ts"] is not None:
-
-                if ts <= data["last_emg_ts"]:
-                    continue
-
+            if data["last_emg_ts"] is not None and ts < data["last_emg_ts"]:
+                for key in ("emg_time", "emg", "rms_time", "rms"):
+                    data[key].clear()
             t = sample["sample_monotonic_est"] - start_time
-            value = sample["values"][0]
-
             data["emg_time"].append(t)
-            data["emg"].append(value)
-
+            data["emg"].append(sample["values"][0])
             data["last_emg_ts"] = ts
+            data["last_emg_marker"] = marker
             new_emg = True
 
         # -------- RMS --------
