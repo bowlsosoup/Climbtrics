@@ -66,7 +66,7 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # ============================================================
 # None discovers by advertised name (imu-N or wearable-N). Set a BLE address
 # here to select a specific device; Classic Bluetooth addresses may differ.
-BT_DEVICES = dict.fromkeys(JITTER_IMU_DEVICES)
+BT_DEVICES = dict.fromkeys((*JITTER_IMU_DEVICES, "climbtrics-imu-5"))
 
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
@@ -152,16 +152,11 @@ def run():
                     landmarks, width, height
                 )
 
-                # Camera pixels remain untouched unless *both* distal joints
-                # are persistently occluded and 3D/IMU calibration is valid.
-                # Query after inference so IMU packets arriving during inference
-                # can bracket the frame's capture timestamp (no waiting).
                 world_lms = (pose_result.pose_world_landmarks[0]
                              if getattr(pose_result, "pose_world_landmarks", None)
                              else None)
-                imu_samples = (get_imu_samples(frame_time)
-                               if ENABLE_IMU_FUSION or jitter_check is not None else {})
                 target = track_point(landmarks)
+                imu_samples = get_imu_samples(frame_time, before_s=0.5)
 
             moving_limbs = ()
             unstable_joints = None
@@ -224,7 +219,8 @@ def run():
                 points,
                 sensor_snapshot,
                 emg_rms,
-                frame_time
+                frame_time,
+                imu_samples=imu_samples if target is not None else None,
             )
 
             draw_conditions(annotated, condition_results)

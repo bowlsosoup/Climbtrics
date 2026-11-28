@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 from collections import deque
+from math import exp
 
 # ============================================================
 # CONDITION SETTINGS
@@ -33,6 +34,26 @@ FOREARM_ON_DURATION = 0.2
 FOREARM_OFF_DURATION = 0.2
 
 PULL_BEFORE_PUSH_DURATION = 0.75  # seconds
+
+# Waist IMU 3 recordings. Y carries the swing reversals, and X is
+# approximately vertical in the recorded mounting.
+BARN_DOOR_ACCEL_AXIS = 1  # Y in the recorded waist mounting
+BARN_DOOR_TURN_AXIS = 0  # X in the recorded waist mounting
+BARN_DOOR_ACCEL_THRESHOLD = 2.0  # m/s² relative to the running baseline
+BARN_DOOR_MAX_OFF_AXIS_ACCEL_RATIO = 1.15  # each other axis's RMS relative to Y
+BARN_DOOR_WEAK_TURN_MAX_OFF_AXIS_RATIO = 1.35  # X/Z combined RMS relative to Y
+BARN_DOOR_MIN_TURN_DEG = 16.0
+BARN_DOOR_STRONG_TURN_DEG = 35.0
+BARN_DOOR_MIN_TURN_AXIS_RATIO = 1.7
+BARN_DOOR_TURN_LOOKBACK_S = 0.30
+BARN_DOOR_SMOOTH_S = 0.024
+BARN_DOOR_BASELINE_S = 0.8
+BARN_DOOR_MIN_PULSE_S = 0.019  # about three consecutive samples at 100 Hz
+BARN_DOOR_REVERSAL_S = (0.12, 0.85)
+BARN_DOOR_MAX_SAMPLE_GAP_S = 0.15
+BARN_DOOR_MAX_SAMPLE_AGE_S = 0.5
+BARN_DOOR_REPEAT_S = 0.85
+BARN_DOOR_MESSAGE_S = 1.5
 
 # ============================================================
 # HELPERS
@@ -130,6 +151,109 @@ class ConditionDetector:
         self.forearm_false_since = None
 
         self.previous_conditions = set()
+        self.barn_door_last_sample = None  # (host receipt time, device time)
+        self.barn_door_pose_lost_at = float("-inf")
+        self.barn_door_baseline = np.zeros(3)
+        self.barn_door_smoothed = np.zeros(3)
+        self.barn_door_motion = deque()
+        self.barn_door_pulse_direction = 0
+        self.barn_door_pulse_start = 0.0
+        self.barn_door_pulse_confirmed = False
+        self.barn_door_previous_pulse = None
+        self.barn_door_last_event = float("-inf")
+
+    def _barn_door_motion_matches(self, first_pulse_time):
+        """Check the acceleration axes and relative rotation over the swing."""
+        start = first_pulse_time - BARN_DOOR_TURN_LOOKBACK_S
+        window = [(accel, quat) for time, accel, quat in self.barn_door_motion if time >= start]
+        acceleration, quaternions = map(np.asarray, zip(*window))
+        rms = np.sqrt(np.mean(acceleration ** 2, axis=0))
+        lateral = rms[BARN_DOOR_ACCEL_AXIS]
+        off_axis = np.delete(rms, BARN_DOOR_ACCEL_AXIS)
+        if max(off_axis) > BARN_DOOR_MAX_OFF_AXIS_ACCEL_RATIO * lateral:
+            return False
+
+        # Relative quaternions express the turn in the waist's starting frame.
+        # This uses short-term rotation and needs no absolute compass heading.
+        w, xyz = quaternions[:, 0], quaternions[:, 1:]
+        w0, v0 = w[0], xyz[0]
+        relative_w = w0 * w + xyz @ v0
+        relative_xyz = w0 * xyz - w[:, None] * v0 - np.cross(v0, xyz)
+        twist = np.unwrap(2 * np.arctan2(relative_xyz, relative_w[:, None]), axis=0)
+        turn = np.degrees(np.ptp(twist, axis=0))
+        waist_turn = turn[BARN_DOOR_TURN_AXIS]
+        other_turn = np.linalg.norm(np.delete(turn, BARN_DOOR_TURN_AXIS))
+        # Smaller turns need a cleaner lateral signal to distinguish them
+        # from translation that happens to include some waist rotation.
+        if (waist_turn < BARN_DOOR_STRONG_TURN_DEG
+                and np.linalg.norm(off_axis) > BARN_DOOR_WEAK_TURN_MAX_OFF_AXIS_RATIO * lateral):
+            return False
+        return (waist_turn >= BARN_DOOR_MIN_TURN_DEG
+                and waist_turn >= BARN_DOOR_MIN_TURN_AXIS_RATIO * other_turn)
+
+    def check_barn_door(self, waist_samples, now, results):
+        """Detect a lateral acceleration reversal while the waist turns."""
+        for sample in waist_samples:
+            received = sample["received_monotonic"]
+            device_time = sample["device_timestamp_us"] / 1_000_000
+            marker = (received, device_time)
+            previous = self.barn_door_last_sample
+            if (received <= self.barn_door_pose_lost_at
+                    or not 0 <= now - received <= BARN_DOOR_MAX_SAMPLE_AGE_S
+                    or (previous is not None and marker <= previous)):
+                continue
+            accel = np.asarray(sample.get("accel", ()), dtype=float)
+            quat = np.asarray(sample.get("quaternion", ()), dtype=float)
+            if (accel.shape != (3,) or not np.all(np.isfinite(accel))
+                    or quat.shape != (4,) or not 0.8 <= np.linalg.norm(quat) <= 1.2):
+                continue
+            self.barn_door_last_sample = marker
+            dt = 0.0 if previous is None else device_time - previous[1]
+            if not 0 < dt <= BARN_DOOR_MAX_SAMPLE_GAP_S:
+                self.barn_door_baseline = accel.copy()
+                self.barn_door_smoothed = accel.copy()
+                self.barn_door_pulse_direction = 0
+                self.barn_door_previous_pulse = None
+                self.barn_door_motion.clear()
+                continue
+
+            self.barn_door_baseline += (
+                (1 - exp(-dt / BARN_DOOR_BASELINE_S)) * (accel - self.barn_door_baseline)
+            )
+            self.barn_door_smoothed += (
+                (1 - exp(-dt / BARN_DOOR_SMOOTH_S)) * (accel - self.barn_door_smoothed)
+            )
+            motion = self.barn_door_smoothed - self.barn_door_baseline
+            self.barn_door_motion.append((device_time, motion, quat))
+            oldest = device_time - BARN_DOOR_REVERSAL_S[1] - BARN_DOOR_TURN_LOOKBACK_S
+            while self.barn_door_motion[0][0] < oldest:
+                self.barn_door_motion.popleft()
+            swing = motion[BARN_DOOR_ACCEL_AXIS]
+            direction = int(swing >= BARN_DOOR_ACCEL_THRESHOLD) - int(swing <= -BARN_DOOR_ACCEL_THRESHOLD)
+            if direction != self.barn_door_pulse_direction:
+                self.barn_door_pulse_direction = direction
+                self.barn_door_pulse_start = device_time
+                self.barn_door_pulse_confirmed = False
+            if (direction == 0 or self.barn_door_pulse_confirmed
+                    or device_time - self.barn_door_pulse_start < BARN_DOOR_MIN_PULSE_S):
+                continue
+
+            self.barn_door_pulse_confirmed = True
+            previous_pulse = self.barn_door_previous_pulse
+            if previous_pulse is not None:
+                previous_direction, previous_time = previous_pulse
+                min_reversal, max_reversal = BARN_DOOR_REVERSAL_S
+                reversal_time = device_time - previous_time
+                if (direction != previous_direction and min_reversal <= reversal_time <= max_reversal
+                        and self._barn_door_motion_matches(previous_time)):
+                    if received - self.barn_door_last_event >= BARN_DOOR_REPEAT_S:
+                        self.barn_door_last_event = received
+                    self.barn_door_previous_pulse = None
+                    continue
+            self.barn_door_previous_pulse = (direction, device_time)
+
+        if now - self.barn_door_last_event < BARN_DOOR_MESSAGE_S:
+            results["active_conditions"].append({"id": "flag_foot", "message": "FLAG FOOT"})
 
     # --------------------------------------------------------
     # EXTEND ARMS CONDITION
@@ -594,7 +718,7 @@ class ConditionDetector:
     # CHECK ALL CONDITIONS
     # --------------------------------------------------------
 
-    def evaluate(self, points, sensor_snapshot, emg_rms, now):
+    def evaluate(self, points, sensor_snapshot, emg_rms, now, *, imu_samples=None):
 
         results = {
             "active_conditions": [],
@@ -616,6 +740,15 @@ class ConditionDetector:
             "emg_rms": emg_rms,
             "wearables_available": len(sensor_snapshot)
         }
+
+        if points is None or imu_samples is None:
+            self.barn_door_pose_lost_at = now
+            self.barn_door_last_sample = None
+            self.barn_door_motion.clear()
+            self.barn_door_previous_pulse = None
+            self.barn_door_last_event = float("-inf")
+        else:
+            self.check_barn_door(imu_samples.get("waist", ()), now, results)
 
         left_arm_struct = {
             "shoulder": None,
@@ -690,11 +823,6 @@ class ConditionDetector:
             self.check_shift_weight(left_leg_struct, right_leg_struct, now, results)
 
         # Camera & sEMG Conditions
-
-        # Future IMU-based conditions can access sensor_snapshot:
-        # waist_gyro = sensor_snapshot.get(
-        #     "waist", {}
-        # ).get("sensors", {}).get("GYRO")
 
         # Print when conditions become active
         current_ids = {
