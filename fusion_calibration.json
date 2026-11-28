@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "lengths": {
+    "left_upper_arm": 0.26003539903340883,
+    "left_forearm": 0.21018347553485467
+  },
+  "alignments": {},
+  "invalid_placements": [],
+  "conventions": {
+    "order": "wxyz",
+    "handedness": "right"
+  }
+}
