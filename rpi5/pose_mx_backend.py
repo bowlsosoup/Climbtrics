@@ -10,7 +10,7 @@ the ClimbTrics app, now with a BlazePose *detector* stage.
 Pipeline
   * Detector (224x224)  : finds the climber and returns two points (hip center +
                           a point on the body circle). Runs ONLY when we have no
-                          lock. Tries the MemryX chip first (its own AsyncAccl/DFP);
+                          candidate or confirmed lock. Tries MemryX first;
                           falls back to a CPU tflite model if the DFP is missing,
                           fails to load, outputs look wrong, or never answers.
   * Landmark (256x256)  : runs on the chip every frame inside a rotated crop
@@ -19,7 +19,6 @@ Pipeline
 
 Environment variables
   POSE_DFP          landmark DFP            (default pose_landmark_full.dfp)
-  POSE_FLAG_IS_LOGIT  set to 1 for a DFP exporting the raw pose score
   POSE_DET_DFP      detector DFP            (default pose_detection.dfp)
   POSE_DET_TFLITE   CPU fallback detector   (default pose_detector.tflite)
   POSE_DET_BACKEND  auto | mx | cpu         (default auto: MX first, CPU on failure)
@@ -37,7 +36,6 @@ from memryx import AsyncAccl
 
 # ---------------- settings ----------------
 DFP = os.environ.get("POSE_DFP", "pose_landmark_full.dfp")
-POSE_FLAG_IS_LOGIT = os.environ.get("POSE_FLAG_IS_LOGIT", "0") == "1"
 DET_DFP = os.environ.get("POSE_DET_DFP", "pose_detection.dfp")
 DET_TFLITE = os.environ.get("POSE_DET_TFLITE", "pose_detector.tflite")
 DET_BACKEND = os.environ.get("POSE_DET_BACKEND", "auto").lower()
@@ -47,6 +45,12 @@ ROI_SCALE = 1.25           # crop size relative to the body circle
 SMOOTH_MIN_CUTOFF = 0.10   # One Euro: lower = steadier when still (Hz)
 SMOOTH_BETA = 8.0         # One Euro: higher = less lag when moving fast
 POSE_THRESHOLD = 0.5       # "a person is here" probability
+TORSO_CONFIDENCE = 0.5
+TORSO_JOINTS = (11, 12, 23, 24)
+ACQUIRE_FRAMES = 2
+CANDIDATE_TIMEOUT = 0.75   # seconds to confirm a full-frame detection
+CANDIDATE_RETRY_DELAY = 1.0  # seconds before retrying a rejected region
+LANDMARK_OUTPUT_TIMEOUT = 0.75
 MISS_LIMIT = 6             # consecutive bad frames before dropping the lock and re-detecting
 HOLD_FRAMES = 4            # bad frames during which the last good pose is kept on screen
                            # (rides through brief occlusion instead of blanking); keep < MISS_LIMIT
@@ -152,11 +156,26 @@ def roi_from_kps(kp0, kp1, w, h):
     """Rotated crop from (body center, point on body circle); None if degenerate."""
     d = np.asarray(kp1, dtype=np.float64) - np.asarray(kp0, dtype=np.float64)
     radius = float(np.hypot(d[0], d[1]))
-    if radius <= 8:
+    if not np.all(np.isfinite([kp0, kp1])) or radius <= 8:
         return None
     side = float(np.clip(radius * 2 * ROI_SCALE, 96, 2 * max(w, h)))
     theta = float(np.arctan2(d[0], -d[1]))          # make kp0->kp1 point "up"
     return crop_matrix(float(kp0[0]), float(kp0[1]), side, theta)
+
+
+def _has_visible_torso(points, visibility, presence, w, h, min_joints, crop_side):
+    indices = list(TORSO_JOINTS)
+    torso = points[indices]
+    visible = (
+        (visibility[indices] >= TORSO_CONFIDENCE)
+        & (presence[indices] >= TORSO_CONFIDENCE)
+        & np.all((torso >= 0) & (torso < [w, h]), axis=1)
+    )
+    shoulders = torso[:2][visible[:2]]
+    hips = torso[2:][visible[2:]]
+    return (visible.sum() >= min_joints and len(shoulders) > 0 and len(hips) > 0
+            and np.linalg.norm(shoulders.mean(axis=0) - hips.mean(axis=0))
+            >= max(8.0, 0.07 * crop_side))
 
 
 @dataclass
@@ -204,9 +223,15 @@ def _letterbox(frame_bgr):
     return img, padx, pady, s
 
 
-def _decode_detection(reg, sc_logits, anchors, padx, pady, s):
+def _decode_detection(reg, sc_logits, anchors, padx, pady, s, rejected_regions=()):
     """reg (2254,12), sc_logits (2254,) -> (kp0, kp1) in frame px, or None."""
     sc = sigmoid(np.clip(sc_logits, -100, 100))
+    centers = (reg[:, 4:6] + anchors * DET_SIZE - [padx, pady]) / s
+    radii = np.linalg.norm(reg[:, 6:8] - reg[:, 4:6], axis=1) / s
+    sc[~np.isfinite(sc) | ~np.all(np.isfinite(centers), axis=1)
+       | ~np.isfinite(radii) | (radii <= 8)] = -np.inf
+    for cx, cy, radius in rejected_regions:
+        sc[np.hypot(centers[:, 0] - cx, centers[:, 1] - cy) < radius] = -np.inf
     i = int(sc.argmax())                              # single climber: best anchor, no NMS
     if sc[i] < DET_THRESH:
         return None
@@ -299,12 +324,12 @@ class MxDetector:
             self.error = f"{type(e).__name__}: {e}"
             print("MX DETECTOR ERROR:", self.error)
 
-    def submit(self, frame_bgr):
+    def submit(self, frame_bgr, *, rejected_regions=()):
         img, padx, pady, s = _letterbox(frame_bgr)
         with self._cond:
             self._submitted += 1
             # replaces any frame the chip hasn't picked up yet (drop, don't queue)
-            self._slot = (img[np.newaxis, ...], padx, pady, s, self._submitted)
+            self._slot = (img[np.newaxis, ...], padx, pady, s, self._submitted, rejected_regions)
             if self._first_submit is None:
                 self._first_submit = time.monotonic()
             self._cond.notify_all()
@@ -342,8 +367,8 @@ class MxDetector:
                     item, self._slot = self._slot, None
                 if item is None:
                     continue
-                tensor, padx, pady, s, seq = item
-                self._pending.append((padx, pady, s, seq))
+                tensor, padx, pady, s, seq, rejected_regions = item
+                self._pending.append((padx, pady, s, seq, rejected_regions))
                 return tensor              # (1, 224, 224, 3) float32
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
@@ -352,7 +377,7 @@ class MxDetector:
 
     def _output_cb(self, *outs):
         try:
-            padx, pady, s, seq = self._pending.popleft()
+            padx, pady, s, seq, rejected_regions = self._pending.popleft()
             arrs = [np.asarray(o) for o in outs]
             if not self._printed:
                 print("Detector outputs:", [a.shape for a in arrs])
@@ -364,7 +389,7 @@ class MxDetector:
                     f"(expected {N_ANCHORS}x12 regressors + {N_ANCHORS} scores, "
                     f"or raw per-stride heads from --autocrop)")
             reg, sc = assembled
-            det = _decode_detection(reg, sc, self._anchors, padx, pady, s)
+            det = _decode_detection(reg, sc, self._anchors, padx, pady, s, rejected_regions)
             with self._cond:
                 if seq >= self._min_seq:
                     self._last_output = time.monotonic()
@@ -412,13 +437,13 @@ class CpuDetector:
         self._det = None
         print("CPU detector ready:", path)
 
-    def submit(self, frame_bgr):
+    def submit(self, frame_bgr, *, rejected_regions=()):
         img, padx, pady, s = _letterbox(frame_bgr)
         self._it.set_tensor(self._inp, img[np.newaxis])
         self._it.invoke()
         reg = self._it.get_tensor(self._reg)[0]
         sc = self._it.get_tensor(self._sc)[0, :, 0]
-        self._det = _decode_detection(reg, sc, self._anchors, padx, pady, s)
+        self._det = _decode_detection(reg, sc, self._anchors, padx, pady, s, rejected_regions)
 
     def take(self):
         d, self._det = self._det, None
@@ -454,6 +479,11 @@ class MxPoseLandmarker:
     def __init__(self, dfp=DFP):
         self.error = None
         self._roi = None                  # crop -> frame matrix while tracking
+        self._candidate_roi = None        # unconfirmed full-frame detection
+        self._candidate_started = 0.0
+        self._acquire_hits = 0
+        self._last_landmark_output = 0.0
+        self._rejected_regions = deque(maxlen=4)
         self._filter = OneEuro(SMOOTH_MIN_CUTOFF, SMOOTH_BETA)   # landmark smoothing
         self._reset_hm_stats()
         self._hm_warned = False
@@ -512,23 +542,35 @@ class MxPoseLandmarker:
         if self.error:
             raise RuntimeError(self.error)
         h, w = frame_bgr.shape[:2]
+        now = time.monotonic()
         with self._cond:
+            if self._roi is not None and (
+                now - self._last_landmark_output > LANDMARK_OUTPUT_TIMEOUT
+                or (self._candidate_roi is not None
+                    and now - self._candidate_started > CANDIDATE_TIMEOUT)
+            ):
+                self._drop_tracking()
             M = self._roi
+            while self._rejected_regions and self._rejected_regions[0][0] <= now:
+                self._rejected_regions.popleft()
+            rejected = tuple(region for _, region in self._rejected_regions)
 
         # no lock: ask the detector where the climber is
         if M is None:
             if not self._detector.healthy():
                 self._fallback_detector()
-            self._detector.submit(frame_bgr)
+            self._detector.submit(frame_bgr, rejected_regions=rejected)
             det = self._detector.take()
             M = roi_from_kps(det[0], det[1], w, h) if det is not None else None
             if M is None:
                 return self._result        # nobody there yet: don't waste a chip frame
             with self._cond:
                 self._roi = M
+                self._candidate_roi = M
+                self._candidate_started = self._last_landmark_output = time.monotonic()
+                self._acquire_hits = 0
                 self._reset_tracking()
                 self._misses = 0
-            print("[pose] Person detected; tracking pose")
 
         crop = cv2.warpAffine(frame_bgr, M, (SIZE, SIZE),
                               flags=cv2.WARP_INVERSE_MAP | cv2.INTER_LINEAR)
@@ -575,6 +617,7 @@ class MxPoseLandmarker:
                 self._printed = True
             with self._cond:
                 if seq >= self._min_seq:
+                    self._last_landmark_output = time.monotonic()
                     self._decode(outs, M, w, h)
                 self._result_seq = seq
                 self._cond.notify_all()
@@ -611,7 +654,7 @@ class MxPoseLandmarker:
             elif a.size == 117:            # 39 world landmarks x (x, y, z) in metres
                 world_xyz = a.reshape(39, 3)[:33]
             elif a.size == 1:              # Full/Lite export an activated probability
-                flag = float(sigmoid(a[0]) if POSE_FLAG_IS_LOGIT else a[0])
+                flag = a[0]
             elif a.size == HM_SIZE * HM_SIZE * 39:    # joint heatmaps
                 hm = a.reshape(HM_SIZE, HM_SIZE, 39)
 
@@ -638,33 +681,46 @@ class MxPoseLandmarker:
             # ROI comes from the RAW points; smoothing only affects what we output
             roi = roi_from_kps(raw_kp0, raw_kp1, w, h)
 
-            if roi is not None:
-                self._roi = roi
-                self._misses = 0
-                norm = float(max(w, h))                          # filter in frame-size units
-                pts = self._filter(pts / norm, time.perf_counter()) * norm
-
-                scale = float(np.hypot(M[0, 0], M[1, 0]))       # crop px -> frame px
-                vis = sigmoid(landmarks[:33, 3])
-                pres = sigmoid(landmarks[:33, 4])
-                z = landmarks[:33, 2] * scale / w               # approx. MediaPipe-style depth
-                lm = [Landmark(float(pts[i, 0] / w), float(pts[i, 1] / h),
-                               float(z[i]), float(vis[i]), float(pres[i]))
-                      for i in range(33)]
-                world = []
-                if world_xyz is not None and np.all(np.isfinite(world_xyz)):
-                    # Like MediaPipe, undo the ROI rotation while preserving
-                    # metric distances, the hip-centered origin, and depth.
-                    world_xy = world_xyz[:, :2] @ (M[:, :2] / scale).T
-                    world = [[Landmark(float(x), float(y), float(z_m),
-                                       point.visibility, point.presence)
-                              for (x, y), z_m, point in zip(world_xy, world_xyz[:, 2], lm)]]
-                elif not self._world_warned:
-                    print("WARNING: no usable world landmarks from the pose DFP; "
-                          "3D jitter checking is unavailable")
-                    self._world_warned = True
-                self._result = PoseResult(pose_landmarks=[lm], pose_world_landmarks=world)
+            scale = float(np.hypot(M[0, 0], M[1, 0]))
+            vis = sigmoid(landmarks[:33, 3])
+            pres = sigmoid(landmarks[:33, 4])
+            min_joints = 3 if self._candidate_roi is not None else 2
+            if (roi is None or not np.all(np.isfinite(pts[:33]))
+                    or not np.all(np.isfinite(landmarks[:33, 2]))
+                    or not _has_visible_torso(pts, vis, pres, w, h, min_joints, scale * SIZE)):
+                self._miss()
                 return
+
+            self._misses = 0
+            if self._candidate_roi is not None:
+                self._acquire_hits += 1
+                if self._acquire_hits < ACQUIRE_FRAMES:
+                    return
+                self._candidate_roi = None
+                print("[pose] Person confirmed; tracking pose")
+
+            self._roi = roi
+            norm = float(max(w, h))                          # filter in frame-size units
+            pts = self._filter(pts / norm, time.perf_counter()) * norm
+
+            z = landmarks[:33, 2] * scale / w               # approx. MediaPipe-style depth
+            lm = [Landmark(float(pts[i, 0] / w), float(pts[i, 1] / h),
+                           float(z[i]), float(vis[i]), float(pres[i]))
+                  for i in range(33)]
+            world = []
+            if world_xyz is not None and np.all(np.isfinite(world_xyz)):
+                # Like MediaPipe, undo the ROI rotation while preserving
+                # metric distances, the hip-centered origin, and depth.
+                world_xy = world_xyz[:, :2] @ (M[:, :2] / scale).T
+                world = [[Landmark(float(x), float(y), float(z_m),
+                                   point.visibility, point.presence)
+                          for (x, y), z_m, point in zip(world_xy, world_xyz[:, 2], lm)]]
+            elif not self._world_warned:
+                print("WARNING: no usable world landmarks from the pose DFP; "
+                      "3D jitter checking is unavailable")
+                self._world_warned = True
+            self._result = PoseResult(pose_landmarks=[lm], pose_world_landmarks=world)
+            return
 
         self._miss()
 
@@ -681,16 +737,33 @@ class MxPoseLandmarker:
         detector takes over again.
         """
         self._misses += 1
+        if self._candidate_roi is not None:
+            self._acquire_hits = 0
+            if self._misses >= ACQUIRE_FRAMES:
+                self._drop_tracking()
+            return
         if self._misses > HOLD_FRAMES:
             self._result = PoseResult()
         if self._misses >= MISS_LIMIT:
-            self._result = PoseResult()    # no chip frames follow once unlocked: never stay stale
-            self._roi = None
-            self._slot = None
-            self._min_seq = self._submitted + 1
-            self._reset_tracking()
-            self._detector.reset()         # ignore detections from before we lost the climber
+            self._drop_tracking()
+
+    def _drop_tracking(self):
+        if self._candidate_roi is not None:
+            M = self._candidate_roi
+            center = M[:, :2] @ [SIZE / 2, SIZE / 2] + M[:, 2]
+            side = float(np.hypot(M[0, 0], M[1, 0])) * SIZE
+            self._rejected_regions.append(
+                (time.monotonic() + CANDIDATE_RETRY_DELAY, (*center, max(24.0, 0.2 * side)))
+            )
+        else:
             print("[pose] Tracking lost; resuming full-frame detection")
+        self._result = PoseResult()
+        self._roi = None
+        self._candidate_roi = None
+        self._slot = None
+        self._min_seq = self._submitted + 1
+        self._reset_tracking()
+        self._detector.reset()
 
     def close(self):
         self._stop.set()
