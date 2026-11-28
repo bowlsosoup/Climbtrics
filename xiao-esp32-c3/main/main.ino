@@ -6,6 +6,7 @@
 #include <Wire.h>
 
 #include <Adafruit_AHRS.h>
+#include <esp_bt.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -170,8 +171,30 @@ void bleWritePacket(uint8_t* packet, size_t length) {
   }
 }
 
+void printBleTxPower(const char* label, esp_ble_power_type_t powerType) {
+  // ESP32-C3 transmit power in dBm, indexed by the controller's enum.
+  constexpr int powerDbm[] = {-24, -21, -18, -15, -12, -9, -6, -3,
+                             0, 3, 6, 9, 12, 15, 18, 20};
+  const int level = static_cast<int>(esp_ble_tx_power_get(powerType));
+  if (level < 0 || level >= static_cast<int>(sizeof(powerDbm) / sizeof(powerDbm[0]))) {
+    Serial.printf("[BLE] %s TX power unavailable (enum %d)\n", label, level);
+    return;
+  }
+  Serial.printf("[BLE] %s TX power: %+d dBm (enum %d)\n", label, powerDbm[level], level);
+}
+
 bool startBle() {
-  BLEDevice::init(DEV_NAME);
+  if (!BLEDevice::init(DEV_NAME)) return false;
+  const esp_err_t defaultPowerResult =
+      esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_DEFAULT, ESP_PWR_LVL_P15);
+  const esp_err_t advertisingPowerResult =
+      esp_ble_tx_power_set(ESP_BLE_PWR_TYPE_ADV, ESP_PWR_LVL_P15);
+  if (defaultPowerResult != ESP_OK || advertisingPowerResult != ESP_OK) {
+    Serial.printf("[BLE] Failed to set +15 dBm TX power (default=%d advertising=%d)\n",
+                  defaultPowerResult, advertisingPowerResult);
+  }
+  printBleTxPower("Default", ESP_BLE_PWR_TYPE_DEFAULT);
+  printBleTxPower("Advertising", ESP_BLE_PWR_TYPE_ADV);
   if (BLEDevice::setMTU(247) != ESP_OK) return false;
   bleServer = BLEDevice::createServer();
   if (!bleServer) return false;
