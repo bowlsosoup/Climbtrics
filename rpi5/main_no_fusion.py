@@ -13,7 +13,7 @@ from sensors import (
     get_sensor_snapshot,
     get_emg_rms
 )
-from pose import (
+from rpi5.pose_cpu import (
     create_pose_landmarker,
     detect_pose,
     landmarks_to_points,

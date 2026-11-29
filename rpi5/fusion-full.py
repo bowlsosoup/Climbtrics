@@ -18,7 +18,7 @@ from collections import deque
 from pathlib import Path
 
 import numpy as np
-from pose import MIN_VISIBILITY, OCCLUSION_EXIT_THRESHOLD, OCCLUSION_EXIT_THRESHOLD_DIST
+from rpi5.pose_cpu import MIN_VISIBILITY, OCCLUSION_EXIT_THRESHOLD, OCCLUSION_EXIT_THRESHOLD_DIST
 
 # Configuration; leave disabled in main.py until calibration/verification.
 CALIBRATION_PATH = Path(__file__).with_name("fusion_calibration.json")

@@ -36,12 +36,9 @@ POSE_CONNECTIONS = [
     (28, 30), (30, 32), (28, 32),
 ]
 
-if BACKEND == "mx":
-    # MemryX accelerator (see pose_mx_backend.py)
-    from rpi5.pose_mx import create_pose_landmarker, detect_pose
-else:
+if BACKEND != "mx":
     import mediapipe as mp
-    RPI5 = Path(__file__).resolve().parent.parent          # test_files -> rpi5
+    RPI5 = Path(__file__).resolve().parent
     MODEL_PATH = str(RPI5 / "mx_models" / "pose_landmarker_lite.task")
     # MODEL_PATH = "pose_landmarker_lite.task"
 
@@ -254,14 +251,24 @@ def reset_pose_state(state):
 #     }
 
 
-def draw_pose(frame, points):
+def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None):
+    segment_colors = {}
+    for limb, segment in (("left_forearm", (13, 15)), ("left_calf", (25, 27))):
+        rms = (emg_rms or {}).get(limb)
+        full_scale = (emg_full_scale or {}).get(limb)
+        if rms is None or not np.isfinite(rms) or not full_scale or not np.isfinite(full_scale):
+            continue
+        level = float(np.clip(rms / full_scale, 0, 1))
+        segment_colors[segment] = (
+            0, round(255 * min(1, 2 * (1 - level))), round(255 * min(1, 2 * level))
+        )
 
     for a, b in POSE_CONNECTIONS:
         cv2.line(
             frame,
             points[a],
             points[b],
-            (0, 255, 0),
+            segment_colors.get((a, b), (0, 255, 0)),
             2
         )
 

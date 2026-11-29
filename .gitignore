@@ -5,6 +5,7 @@ rpi5/__pycache__/**
 #ignore wearable data files
 wearable_data/**
 rpi5/wearable_data/**
+rpi5/assist-video/
 
 #ignore altium files
 pcb/wearable_v2/__Previews/**

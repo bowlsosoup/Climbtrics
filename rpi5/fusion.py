@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from pose import LIMB_JOINTS
+from pose_cpu import LIMB_JOINTS
 
 ENTER_FRAMES = 2
 EXIT_FRAMES = 2

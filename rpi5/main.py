@@ -28,15 +28,16 @@ from sensors import (
 # from pose import landmarks_to_points, draw_pose, track_point
 # from pose_mx import create_pose_landmarker, detect_pose
 
-from rpi5.pose_cpu import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
+from pose_cpu import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
 
 if os.environ.get("POSE_BACKEND", "mx") == "cpu":
-    from rpi5.pose_cpu import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
+    from pose_cpu import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
 else:
-    from rpi5.pose_mx import create_pose_landmarker, detect_pose   # chip backend
+    from pose_mx import create_pose_landmarker, detect_pose   # chip backend
 
-from conditions import ConditionDetector, draw_conditions
+from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector, draw_conditions
 from fusion import fuse_pose, enable_fusion, save_fusion_calibration
+from assist_video import AssistVideoRecorder
 
 # ================= IMU POSE CORRECTION =================
 # False = identical camera pose output to the original implementation.
@@ -46,6 +47,7 @@ from fusion import fuse_pose, enable_fusion, save_fusion_calibration
 # Enables occlusion tracking and logs requests for future IMU correction.
 
 ENABLE_IMU_FUSION = True
+RECORD_ASSIST_VIDEO = True
 SHOW_WIREFRAME_JITTER = True
 # Change in the acceleration vector over up to 0.10 s, in m/s².
 ARM_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
@@ -106,6 +108,7 @@ def run():
     jitter_check = (WireframeJitterCheck()
                     if SHOW_WIREFRAME_JITTER or ENABLE_IMU_FUSION else None)
     enable_fusion(ENABLE_IMU_FUSION)
+    recorder = AssistVideoRecorder() if RECORD_ASSIST_VIDEO else None
 
     try:
         cap = cv2.VideoCapture(0)
@@ -179,20 +182,6 @@ def run():
                 imu_samples=imu_samples,
                 unstable_joints=unstable_joints,
             )
-            if points is not None:
-                draw_pose(annotated, points)
-
-            if SHOW_WIREFRAME_JITTER and (moving_limbs or unstable_joints):
-                orange = (0, 165, 255)
-                for joint in unstable_joints:
-                    cv2.circle(annotated, points[joint], 9, orange, 2)
-                jitter_status = "Wireframe jitter"
-                if moving_limbs:
-                    paused = ", ".join(limb.replace("_", " ") for limb in moving_limbs)
-                    jitter_status += f" | paused: {paused}"
-                cv2.putText(annotated, jitter_status, (10, height - 65),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
-
             # ====================================================
             # GET EMG FEATURES
             # ====================================================
@@ -222,6 +211,23 @@ def run():
                 frame_time,
                 imu_samples=imu_samples if target is not None else None,
             )
+
+            if points is not None:
+                draw_pose(annotated, points, emg_rms=emg_rms, emg_full_scale={
+                    "left_forearm": condition_detector.arm_emg_max,
+                    "left_calf": CALF_PUSH_EMG_THRESHOLD,
+                })
+
+            if SHOW_WIREFRAME_JITTER and (moving_limbs or unstable_joints):
+                orange = (0, 165, 255)
+                for joint in (unstable_joints if points is not None else ()):
+                    cv2.circle(annotated, points[joint], 9, orange, 2)
+                jitter_status = "Wireframe jitter"
+                if moving_limbs:
+                    paused = ", ".join(limb.replace("_", " ") for limb in moving_limbs)
+                    jitter_status += f" | paused: {paused}"
+                cv2.putText(annotated, jitter_status, (10, height - 65),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
 
             draw_conditions(annotated, condition_results)
 
@@ -282,11 +288,15 @@ def run():
             cv2.putText(annotated, f"FPS: {fps:.1f}", (10, 60),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
+            if recorder is not None:
+                recorder.write(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 
     finally:
+        if recorder is not None:
+            recorder.close()
         save_fusion_calibration()
         stop_event.set()
         if cap is not None:
