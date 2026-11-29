@@ -10,9 +10,14 @@ import sys
 import time
 
 import numpy as np
+from pathlib import Path
+import os
 from memryx import SyncAccl
 
-DFP = "pose_landmark_lite.dfp"
+RPI5 = Path(__file__).resolve().parent.parent          # test_files -> rpi5
+DFP = os.environ.get("POSE_DFP", str(RPI5 / "mx_models" / "pose_landmark_lite.dfp"))
+
+# DFP = "pose_landmark_lite.dfp"
 mode = sys.argv[1] if len(sys.argv) > 1 else "local"
 N = 30
 

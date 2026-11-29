@@ -5,7 +5,7 @@ import os
 import cv2
 # import mediapipe as mp
 import numpy as np
-
+from pathlib import Path
 # Which pose model runs. Default is the MemryX accelerator; set
 # POSE_BACKEND=mediapipe to run the original CPU MediaPipe version instead
 # (needs `pip install mediapipe` and pose_landmarker_lite.task) for comparison.
@@ -38,11 +38,12 @@ POSE_CONNECTIONS = [
 
 if BACKEND == "mx":
     # MemryX accelerator (see pose_mx_backend.py)
-    from pose_mx_backend import create_pose_landmarker, detect_pose
+    from rpi5.pose_mx import create_pose_landmarker, detect_pose
 else:
     import mediapipe as mp
-
-    MODEL_PATH = "pose_landmarker_lite.task"
+    RPI5 = Path(__file__).resolve().parent.parent          # test_files -> rpi5
+    MODEL_PATH = str(RPI5 / "mx_models" / "pose_landmarker_lite.task")
+    # MODEL_PATH = "pose_landmarker_lite.task"
 
 def create_pose_landmarker():
     options = mp.tasks.vision.PoseLandmarkerOptions(

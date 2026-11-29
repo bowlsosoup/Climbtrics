@@ -6,7 +6,8 @@ import time
 from datetime import datetime
 from collections import defaultdict
 from bleak import BleakClient, BleakScanner
-
+import os
+from pathlib import Path
 # ================= CONFIGURATION =================
 
 DEVICE_NAMES = [
@@ -617,8 +618,9 @@ from mediapipe.tasks.python import vision
 # ============================================================
 # MEDIAPIPE POSE SETUP
 # ============================================================
-
-MODEL_PATH = "pose_landmarker_lite.task"
+RPI5 = Path(__file__).resolve().parent.parent          # test_files -> rpi5
+MODEL_PATH = str(RPI5 / "mx_models" / "pose_landmarker_lite.task")
+# MODEL_PATH = "pose_landmarker_lite.task"
 
 BaseOptions = mp.tasks.BaseOptions
 PoseLandmarker = mp.tasks.vision.PoseLandmarker
@@ -657,6 +659,24 @@ cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 if not cap.isOpened():
     print("Error: Could not open webcam")
     exit()
+
+# ============================================================
+# RED DETECTION SETTINGS
+# ============================================================
+
+# Red appears at both ends of the HSV hue range,
+# so two ranges are required.
+
+red_lower1 = np.array([0, 100, 100])
+red_upper1 = np.array([10, 255, 255])
+
+red_lower2 = np.array([170, 100, 100])
+red_upper2 = np.array([179, 255, 255])
+
+MIN_RED_AREA = 300
+
+kernel = np.ones((5, 5), np.uint8)
+
 
 # ============================================================
 # SKELETON CONNECTIONS
@@ -938,14 +958,14 @@ try:
             now = time.monotonic()
 
             # Left elbow timer
-            if left_elbow_angle is not None and left_elbow_angle < ELBOW_THRESHOLD and left_arm is not "DOWN":
+            if left_elbow_angle is not None and left_elbow_angle < ELBOW_THRESHOLD:
                 if left_bent_start is None:
                     left_bent_start = now
             else:
                 left_bent_start = None
 
             # Right elbow timer
-            if right_elbow_angle is not None and right_elbow_angle < ELBOW_THRESHOLD and right_arm is not "DOWN":
+            if right_elbow_angle is not None and right_elbow_angle < ELBOW_THRESHOLD:
                 if right_bent_start is None:
                     right_bent_start = now
             else:
@@ -958,7 +978,7 @@ try:
                 (10, 150),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.7,
-                (255, 0, 255),
+                (255, 255, 255),
                 2
             )
 
@@ -968,7 +988,7 @@ try:
                 (10, 180),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.7,
-                (255, 0, 255),
+                (255, 255, 255),
                 2
             )
 
@@ -983,7 +1003,7 @@ try:
                 and now - right_bent_start >= BENT_DURATION
             )
 
-            if left_warning and right_warning:
+            if left_warning or right_warning:
                 cv2.putText(
                     annotated_frame,
                     "EXTEND ARMS",
@@ -1026,7 +1046,7 @@ try:
                 ),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
-                (255, 0, 255),
+                (255, 255, 255),
                 2
             )
 
@@ -1052,7 +1072,7 @@ try:
                 ),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
-                (255, 0, 255),
+                (255, 255, 255),
                 2
             )
 
@@ -1060,6 +1080,154 @@ try:
             left_bent_start = None
             right_bent_start = None
 
+
+        # ========================================================
+        # RED OBJECT DETECTION
+        # ========================================================
+
+        hsv_frame = cv2.cvtColor(
+            frame,
+            cv2.COLOR_BGR2HSV
+        )
+
+        red_mask1 = cv2.inRange(
+            hsv_frame,
+            red_lower1,
+            red_upper1
+        )
+
+        red_mask2 = cv2.inRange(
+            hsv_frame,
+            red_lower2,
+            red_upper2
+        )
+
+        red_mask = cv2.bitwise_or(
+            red_mask1,
+            red_mask2
+        )
+
+
+        # --------------------------------------------------------
+        # CLEAN UP RED MASK
+        # --------------------------------------------------------
+
+        red_mask = cv2.morphologyEx(
+            red_mask,
+            cv2.MORPH_OPEN,
+            kernel
+        )
+
+        red_mask = cv2.morphologyEx(
+            red_mask,
+            cv2.MORPH_CLOSE,
+            kernel
+        )
+
+
+        # ========================================================
+        # FIND RED OBJECTS
+        # ========================================================
+
+        contours, _ = cv2.findContours(
+            red_mask,
+            cv2.RETR_EXTERNAL,
+            cv2.CHAIN_APPROX_SIMPLE
+        )
+
+        red_object_count = 0
+
+
+        for contour in contours:
+
+            area = cv2.contourArea(contour)
+
+            if area > MIN_RED_AREA:
+
+                red_object_count += 1
+
+                x, y, w, h = cv2.boundingRect(contour)
+
+
+                # ------------------------------------------------
+                # DRAW ACTUAL CONTOUR
+                # ------------------------------------------------
+
+                cv2.drawContours(
+                    annotated_frame,
+                    [contour],
+                    -1,
+                    (0, 0, 255),
+                    2
+                )
+
+
+                # ------------------------------------------------
+                # DRAW BOUNDING BOX
+                # ------------------------------------------------
+
+                cv2.rectangle(
+                    annotated_frame,
+                    (x, y),
+                    (x + w, y + h),
+                    (0, 0, 255),
+                    2
+                )
+
+
+                # ------------------------------------------------
+                # FIND CENTER OF RED OBJECT
+                # ------------------------------------------------
+
+                M = cv2.moments(contour)
+
+                if M["m00"] != 0:
+
+                    center_x = int(
+                        M["m10"] / M["m00"]
+                    )
+
+                    center_y = int(
+                        M["m01"] / M["m00"]
+                    )
+
+                    cv2.circle(
+                        annotated_frame,
+                        (center_x, center_y),
+                        5,
+                        (0, 0, 255),
+                        -1
+                    )
+
+
+                # ------------------------------------------------
+                # LABEL
+                # ------------------------------------------------
+
+                cv2.putText(
+                    annotated_frame,
+                    "Red Hold",
+                    (x, max(y - 10, 20)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.5,
+                    (0, 0, 255),
+                    2
+                )
+
+
+        # ========================================================
+        # RED HOLD COUNT
+        # ========================================================
+
+        cv2.putText(
+            annotated_frame,
+            f"Red holds: {red_object_count}",
+            (10, 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (0, 0, 255),
+            2
+        )
 
         # ========================================================
         # FPS
@@ -1085,9 +1253,12 @@ try:
         # ========================================================
 
         cv2.imshow(
-            "ClimbTrics - Pose Detection",
+            "ClimbTrics - Pose + Hold Detection",
             annotated_frame
         )
+
+        # Useful while tuning HSV values:
+        # cv2.imshow("Red Mask", red_mask)
 
         # Press q to quit
         if cv2.waitKey(1) & 0xFF == ord("q"):

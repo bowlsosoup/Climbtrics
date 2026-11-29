@@ -8,6 +8,7 @@ import argparse
 import os
 import select
 import threading
+from pathlib import Path
 
 # ================= CONFIGURATION =================
 
@@ -527,8 +528,9 @@ from mediapipe.tasks.python import vision
 # ============================================================
 # MEDIAPIPE POSE SETUP
 # ============================================================
-
-MODEL_PATH = "pose_landmarker_lite.task"
+RPI5 = Path(__file__).resolve().parent        # rpi5
+MODEL_PATH = str(RPI5 / "mx_models" / "pose_landmarker_lite.task")
+# MODEL_PATH = "pose_landmarker_lite.task"
 
 BaseOptions = mp.tasks.BaseOptions
 PoseLandmarker = mp.tasks.vision.PoseLandmarker

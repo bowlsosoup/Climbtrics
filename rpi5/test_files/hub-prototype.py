@@ -6,7 +6,8 @@ import threading
 import math
 import subprocess
 from datetime import datetime
-
+import os
+from pathlib import Path
 import mediapipe as mp
 from bleak import BleakClient, BleakScanner
 
@@ -31,8 +32,9 @@ EXPECTED_SAMPLE_PERIOD = 0.05
 
 # Floating point tolerance
 TIMESTAMP_TOLERANCE = 0.01
-
-MODEL_PATH = "pose_landmarker_lite.task"
+RPI5 = Path(__file__).resolve().parent.parent          # test_files -> rpi5
+MODEL_PATH = str(RPI5 / "mx_models" / "pose_landmarker_lite.task")
+# MODEL_PATH = "pose_landmarker_lite.task"
 
 # Shokz audio
 AUDIO_FILE = "sample.wav"

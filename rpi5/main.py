@@ -26,14 +26,14 @@ from sensors import (
 # )
 
 # from pose import landmarks_to_points, draw_pose, track_point
-# from pose_mx_backend import create_pose_landmarker, detect_pose
+# from pose_mx import create_pose_landmarker, detect_pose
 
-from pose import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
+from rpi5.pose_cpu import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
 
 if os.environ.get("POSE_BACKEND", "mx") == "cpu":
-    from pose import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
+    from rpi5.pose_cpu import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
 else:
-    from pose_mx_backend import create_pose_landmarker, detect_pose   # chip backend
+    from rpi5.pose_mx import create_pose_landmarker, detect_pose   # chip backend
 
 from conditions import ConditionDetector, draw_conditions
 from fusion import fuse_pose, enable_fusion, save_fusion_calibration

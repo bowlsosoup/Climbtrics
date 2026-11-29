@@ -37,7 +37,8 @@ Stop:
 # ============================================================
 # 1. IMPORTS
 # ============================================================
-
+import os
+from pathlib import Path
 import sys
 import threading
 import time
@@ -57,8 +58,12 @@ from memryx import AsyncAccl
 # ============================================================
 
 # MemryX model
-DFP = sys.argv[1] if len(sys.argv) > 1 else "pose_landmark_lite.dfp"
 
+RPI5 = Path(__file__).resolve().parent.parent          # test_files -> rpi5
+# DEFAULT_DFP = os.environ.get("POSE_DFP", str(RPI5 / "mx_models" / "pose_landmark_lite.dfp"))
+DEFAULT_DFP = RPI5 / "mx_models" / "pose_landmark_lite.dfp"
+DFP = sys.argv[1] if len(sys.argv) > 1 else str(DEFAULT_DFP)
+print("DFP path:", DFP, flush=True)
 # Camera
 CAM_INDEX = 0
 CAM_W, CAM_H, CAM_FPS = 640, 480, 30
