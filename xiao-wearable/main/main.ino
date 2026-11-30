@@ -14,6 +14,10 @@
 #include <math.h>
 #include <string.h>
 
+#if defined(CONFIG_NIMBLE_ENABLED)
+#include <host/ble_hs.h>
+#endif
+
 // Set uniquely to climbtrics-imu-1 through climbtrics-imu-5 before each upload.
 #define DEV_NAME "climbtrics-imu-1"
 #define SEMG_GPIO_PIN 4
@@ -90,10 +94,13 @@ constexpr char BLE_CLOCK_UUID[] = "6e400005-b5a3-f393-e0a9-e50e24dcca9e";
 constexpr char BLE_LIVE_UUID[] = "6e400006-b5a3-f393-e0a9-e50e24dcca9e";
 BLEServer* bleServer = nullptr;
 BLECharacteristic* bleTx = nullptr;
-BLE2902* bleTxSubscription = nullptr;
 BLECharacteristic* bleLive = nullptr;
-BLE2902* bleLiveSubscription = nullptr;
+std::atomic<bool> notifySubscribed{false}, indicateSubscribed{false};
 std::atomic<bool> txSucceeded{false};
+#if defined(CONFIG_NIMBLE_ENABLED)
+enum class IndicationResult : uint8_t { Pending, Confirmed, Failed };
+std::atomic<IndicationResult> indicationResult{IndicationResult::Pending};
+#endif
 std::atomic<bool> restartAdvertising{false};
 std::atomic<uint32_t> bleSession{0};
 Adafruit_Mahony filter; // Accelerometer + gyroscope; yaw may drift
@@ -133,20 +140,51 @@ class WearableServerCallbacks : public BLEServerCallbacks {
   }
 
   void onDisconnect(BLEServer*) override {
+    notifySubscribed.store(false);
+    indicateSubscribed.store(false);
     ++bleSession;
-    bleTxSubscription->setNotifications(false);
-    bleLiveSubscription->setIndications(false);
     restartAdvertising.store(true);
 
     Serial.println("[BLE] Client disconnected");
   }
 };
 
+void updateSubscription(BLECharacteristic* characteristic, uint16_t flags) {
+  if (characteristic == bleLive) {
+    indicateSubscribed.store((flags & 0x02) != 0);
+  } else if (characteristic == bleTx) {
+    notifySubscribed.store((flags & 0x01) != 0);
+  }
+}
+
 class WearableTxCallbacks : public BLECharacteristicCallbacks {
-  void onStatus(BLECharacteristic*, Status status, uint32_t) override {
+#if defined(CONFIG_NIMBLE_ENABLED)
+  // NimBLE owns the CCCD and reports the bits the central actually enabled.
+  void onSubscribe(BLECharacteristic* characteristic, ble_gap_conn_desc*, uint16_t flags) override {
+    updateSubscription(characteristic, flags);
+  }
+#endif
+  void onStatus(BLECharacteristic* characteristic, Status status, uint32_t) override {
+#if defined(CONFIG_NIMBLE_ENABLED)
+    if (characteristic == bleLive) {
+      indicationResult.store(status == SUCCESS_INDICATE
+                                 ? IndicationResult::Confirmed : IndicationResult::Failed);
+      return;
+    }
+#endif
     txSucceeded.store(status == SUCCESS_NOTIFY || status == SUCCESS_INDICATE);
   }
 };
+
+#if defined(CONFIG_BLUEDROID_ENABLED)
+class WearableSubscriptionCallbacks : public BLEDescriptorCallbacks {
+  void onWrite(BLEDescriptor* descriptor) override {
+    if (descriptor->getLength() == 2) {
+      updateSubscription(descriptor->getCharacteristic(), descriptor->getValue()[0]);
+    }
+  }
+};
+#endif
 
 class WearableClockCallbacks : public BLECharacteristicCallbacks {
   void onRead(BLECharacteristic* characteristic) override {
@@ -160,11 +198,47 @@ WearableServerCallbacks bleServerCallbacks;
 WearableTxCallbacks bleTxCallbacks;
 WearableClockCallbacks bleClockCallbacks;
 
+void configureTelemetry(BLECharacteristic* characteristic) {
+  characteristic->setCallbacks(&bleTxCallbacks);
+#if defined(CONFIG_BLUEDROID_ENABLED)
+  static WearableSubscriptionCallbacks subscriptionCallbacks;
+  BLE2902* cccd = new BLE2902();
+  cccd->setCallbacks(&subscriptionCallbacks);
+  characteristic->addDescriptor(cccd);
+#endif
+}
+
 BLECharacteristic* subscribedTx() {
   if (bleServer->getConnectedCount() == 0) return nullptr;
-  if (bleLiveSubscription->getIndications()) return bleLive;
-  return bleTxSubscription->getNotifications() ? bleTx : nullptr;
+  if (indicateSubscribed.load()) return bleLive;
+  return notifySubscribed.load() ? bleTx : nullptr;
 }
+
+#if defined(CONFIG_NIMBLE_ENABLED)
+bool sendLiveIndication(uint16_t connection, uint32_t session, uint8_t* data, size_t length) {
+  // Arduino's NimBLE indicate() can time out internally even after the peer
+  // confirms. Use the host send API and wait for the confirmation callback.
+  indicationResult.store(IndicationResult::Pending);
+  os_mbuf* value = ble_hs_mbuf_from_flat(data, length);
+  if (!value || ble_gatts_indicate_custom(connection, bleLive->getHandle(), value) != 0) {
+    return false;
+  }
+
+  constexpr int64_t ACK_TIMEOUT_US = 500'000;
+  const int64_t deadline = esp_timer_get_time() + ACK_TIMEOUT_US;
+  while (indicationResult.load() == IndicationResult::Pending) {
+    if (bleSession.load() != session) return false;
+    if (esp_timer_get_time() >= deadline) {
+      // Clear the outstanding indication before sending anything else.
+      Serial.println("[BLE] Indication confirmation timed out; restarting stream");
+      bleServer->disconnect(connection);
+      return false;
+    }
+    vTaskDelay(1);
+  }
+  return indicationResult.load() == IndicationResult::Confirmed;
+}
+#endif
 
 // Preserve the CLMB byte stream across notification boundaries. The central
 // must concatenate notifications and parse CLMB headers, not assume one batch
@@ -172,22 +246,30 @@ BLECharacteristic* subscribedTx() {
 bool bleWritePacket(BLECharacteristic* tx, uint32_t session, uint8_t* packet, size_t length) {
   for (size_t offset = 0; offset < length;) {
     if (bleSession.load() != session || subscribedTx() != tx) return false;
-    const uint16_t mtu = bleServer->getPeerMTU(bleServer->getConnId());
+    const uint16_t connection = bleServer->getConnId();
+    const uint16_t mtu = bleServer->getPeerMTU(connection);
     const size_t capacity = mtu > 3 ? mtu - 3 : 20;
     const size_t chunk = (length - offset < capacity) ? length - offset : capacity;
-    tx->setValue(packet + offset, chunk);
-    txSucceeded.store(false);
     if (tx == bleLive) {
+#if defined(CONFIG_NIMBLE_ENABLED)
+      txSucceeded.store(sendLiveIndication(connection, session, packet + offset, chunk));
+#else
+      txSucceeded.store(false);
+      tx->setValue(packet + offset, chunk);
       tx->indicate();  // Wait for the Pi to confirm before queueing more radio traffic.
+#endif
     } else {
+      txSucceeded.store(false);
+      tx->setValue(packet + offset, chunk);
       tx->notify();
       vTaskDelay(1);
     }
     if (!txSucceeded.load()) {
-      // A missing fragment could corrupt the next CLMB frame on this stream.
-      if (bleSession.load() == session && subscribedTx() == tx) {
-        Serial.println("[BLE] Telemetry send failed; restarting stream");
-        bleServer->disconnect(bleServer->getConnId());
+      // A failed single-chunk write leaves no partial frame. Keep the link
+      // for the next fresh batch. A fragmented write may need a new decoder.
+      if (chunk != length && bleSession.load() == session && subscribedTx() == tx) {
+        Serial.println("[BLE] Fragmented telemetry send failed; restarting stream");
+        bleServer->disconnect(connection);
       }
       return false;
     }
@@ -228,17 +310,13 @@ bool startBle() {
   if (!service) return false;
   bleTx = service->createCharacteristic(BLE_TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
   if (!bleTx) return false;
-  bleTx->setCallbacks(&bleTxCallbacks);
-  bleTxSubscription = new BLE2902();
-  bleTx->addDescriptor(bleTxSubscription);
+  configureTelemetry(bleTx);
   BLECharacteristic* clock = service->createCharacteristic(BLE_CLOCK_UUID, BLECharacteristic::PROPERTY_READ);
   if (!clock) return false;
   clock->setCallbacks(&bleClockCallbacks);
   bleLive = service->createCharacteristic(BLE_LIVE_UUID, BLECharacteristic::PROPERTY_INDICATE);
   if (!bleLive) return false;
-  bleLive->setCallbacks(&bleTxCallbacks);
-  bleLiveSubscription = new BLE2902();
-  bleLive->addDescriptor(bleLiveSubscription);
+  configureTelemetry(bleLive);
   service->start();
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
   advertising->addServiceUUID(BLE_SERVICE_UUID);
@@ -590,7 +668,7 @@ void setup() {
 
 void loop() {
   // setup() can return early if the IMU fails; never dereference BLE pointers.
-  if (!bleServer || !bleTxSubscription || !bleLiveSubscription) {
+  if (!bleServer || !bleTx || !bleLive) {
     delay(1000);
     return;
   }
@@ -610,8 +688,8 @@ void loop() {
     Serial.printf(
       "[BLE] connected=%d notifications=%d indications=%d session=%lu\n",
       bleServer->getConnectedCount(),
-      bleTxSubscription->getNotifications(),
-      bleLiveSubscription->getIndications(),
+      notifySubscribed.load(),
+      indicateSubscribed.load(),
       (unsigned long)bleSession.load()
     );
     Serial.printf("[IMU] timer=%lu read_ok=%lu read_fail=%lu dt_skip=%lu "
