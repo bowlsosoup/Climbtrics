@@ -88,6 +88,7 @@ struct ImuSampleBatch {
 // Nordic UART service, TX notifications (peripheral -> central).
 constexpr char BLE_SERVICE_UUID[] = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 constexpr char BLE_TX_UUID[] = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_CLOCK_UUID[] = "6e400005-b5a3-f393-e0a9-e50e24dcca9e";
 BLEServer* bleServer = nullptr;
 BLECharacteristic* bleTx = nullptr;
 BLE2902* bleTxSubscription = nullptr;
@@ -145,8 +146,17 @@ class WearableTxCallbacks : public BLECharacteristicCallbacks {
   }
 };
 
+class WearableClockCallbacks : public BLECharacteristicCallbacks {
+  void onRead(BLECharacteristic* characteristic) override {
+    // Same clock as the first sample in each batch. ESP32 sends int64 little-endian.
+    int64_t timestamp = esp_timer_get_time();
+    characteristic->setValue(reinterpret_cast<uint8_t*>(&timestamp), sizeof(timestamp));
+  }
+};
+
 WearableServerCallbacks bleServerCallbacks;
 WearableTxCallbacks bleTxCallbacks;
+WearableClockCallbacks bleClockCallbacks;
 
 bool bleReady() {
   return bleServer && bleServer->getConnectedCount() > 0 &&
@@ -206,6 +216,9 @@ bool startBle() {
   bleTx->setCallbacks(&bleTxCallbacks);
   bleTxSubscription = new BLE2902();
   bleTx->addDescriptor(bleTxSubscription);
+  BLECharacteristic* clock = service->createCharacteristic(BLE_CLOCK_UUID, BLECharacteristic::PROPERTY_READ);
+  if (!clock) return false;
+  clock->setCallbacks(&bleClockCallbacks);
   service->start();
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
   advertising->addServiceUUID(BLE_SERVICE_UUID);
