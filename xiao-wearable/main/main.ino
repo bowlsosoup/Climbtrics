@@ -47,7 +47,6 @@ constexpr float GYRO_DPS_PER_COUNT = 0.00875f;
 #define SAMPLE_IMU_READ_PLACEHOLDER false
 #endif
 #define IMU_SAMPLE_BATCH_SAMPLE_SIZE 5
-#define SAMPLE_BATCH_QUEUE_SIZE 16
 
 static_assert(SAMPLE_SEMG_F > 0 && SAMPLE_SEMG_F <= 1000, "Invalid sEMG frequency");
 static_assert(SAMPLE_IMU_F > 0 && SAMPLE_IMU_F <= 1000, "Invalid IMU frequency");
@@ -55,7 +54,6 @@ static_assert(SEMG_SAMPLE_BATCH_SAMPLE_SIZE > 0 && SEMG_SAMPLE_BATCH_SAMPLE_SIZE
               "Use 1 to 32 sEMG samples per batch");
 static_assert(IMU_SAMPLE_BATCH_SAMPLE_SIZE > 0 && IMU_SAMPLE_BATCH_SAMPLE_SIZE <= 32,
               "Use 1 to 32 IMU samples per batch");
-static_assert(SAMPLE_BATCH_QUEUE_SIZE > 0, "Queues must hold at least one batch");
 static_assert(sizeof(float) == 4, "Wire format requires 32-bit floats");
 
 constexpr float GRAVITY_M_S2 = 9.80665f;
@@ -89,9 +87,13 @@ struct ImuSampleBatch {
 constexpr char BLE_SERVICE_UUID[] = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 constexpr char BLE_TX_UUID[] = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 constexpr char BLE_CLOCK_UUID[] = "6e400005-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_LIVE_UUID[] = "6e400006-b5a3-f393-e0a9-e50e24dcca9e";
 BLEServer* bleServer = nullptr;
 BLECharacteristic* bleTx = nullptr;
 BLE2902* bleTxSubscription = nullptr;
+BLECharacteristic* bleLive = nullptr;
+BLE2902* bleLiveSubscription = nullptr;
+std::atomic<bool> txSucceeded{false};
 std::atomic<bool> restartAdvertising{false};
 std::atomic<uint32_t> bleSession{0};
 Adafruit_Mahony filter; // Accelerometer + gyroscope; yaw may drift
@@ -120,8 +122,6 @@ constexpr size_t SEMG_PACKET_SIZE = PACKET_HEADER_SIZE + BATCH_HEADER_SIZE +
                                    2 * SEMG_SAMPLE_BATCH_SAMPLE_SIZE;
 constexpr size_t IMU_PACKET_SIZE = PACKET_HEADER_SIZE + BATCH_HEADER_SIZE +
                                   28 * IMU_SAMPLE_BATCH_SAMPLE_SIZE;
-constexpr size_t MAX_PACKET_SIZE = SEMG_PACKET_SIZE > IMU_PACKET_SIZE
-                                      ? SEMG_PACKET_SIZE : IMU_PACKET_SIZE;
 
 void error() {
   Serial.println("[ERROR] operation failed");
@@ -134,6 +134,8 @@ class WearableServerCallbacks : public BLEServerCallbacks {
 
   void onDisconnect(BLEServer*) override {
     ++bleSession;
+    bleTxSubscription->setNotifications(false);
+    bleLiveSubscription->setIndications(false);
     restartAdvertising.store(true);
 
     Serial.println("[BLE] Client disconnected");
@@ -142,7 +144,7 @@ class WearableServerCallbacks : public BLEServerCallbacks {
 
 class WearableTxCallbacks : public BLECharacteristicCallbacks {
   void onStatus(BLECharacteristic*, Status status, uint32_t) override {
-    if (status != SUCCESS_NOTIFY) error();
+    txSucceeded.store(status == SUCCESS_NOTIFY || status == SUCCESS_INDICATE);
   }
 };
 
@@ -158,27 +160,40 @@ WearableServerCallbacks bleServerCallbacks;
 WearableTxCallbacks bleTxCallbacks;
 WearableClockCallbacks bleClockCallbacks;
 
-bool bleReady() {
-  return bleServer && bleServer->getConnectedCount() > 0 &&
-         bleTxSubscription->getNotifications();
+BLECharacteristic* subscribedTx() {
+  if (bleServer->getConnectedCount() == 0) return nullptr;
+  if (bleLiveSubscription->getIndications()) return bleLive;
+  return bleTxSubscription->getNotifications() ? bleTx : nullptr;
 }
 
 // Preserve the CLMB byte stream across notification boundaries. The central
 // must concatenate notifications and parse CLMB headers, not assume one batch
 // per notification. MTU 23 works too, using 20-byte chunks.
-void bleWritePacket(uint8_t* packet, size_t length) {
-  const uint32_t session = bleSession.load();
+bool bleWritePacket(BLECharacteristic* tx, uint32_t session, uint8_t* packet, size_t length) {
   for (size_t offset = 0; offset < length;) {
-    if (bleSession.load() != session || !bleReady()) return;
+    if (bleSession.load() != session || subscribedTx() != tx) return false;
     const uint16_t mtu = bleServer->getPeerMTU(bleServer->getConnId());
     const size_t capacity = mtu > 3 ? mtu - 3 : 20;
     const size_t chunk = (length - offset < capacity) ? length - offset : capacity;
-    bleTx->setValue(packet + offset, chunk);
-    bleTx->notify();
+    tx->setValue(packet + offset, chunk);
+    txSucceeded.store(false);
+    if (tx == bleLive) {
+      tx->indicate();  // Wait for the Pi to confirm before queueing more radio traffic.
+    } else {
+      tx->notify();
+      vTaskDelay(1);
+    }
+    if (!txSucceeded.load()) {
+      // A missing fragment could corrupt the next CLMB frame on this stream.
+      if (bleSession.load() == session && subscribedTx() == tx) {
+        Serial.println("[BLE] Telemetry send failed; restarting stream");
+        bleServer->disconnect(bleServer->getConnId());
+      }
+      return false;
+    }
     offset += chunk;
-    // Yield to the BLE stack; acquisition continues in its own tasks.
-    vTaskDelay(1);
   }
+  return true;
 }
 
 void printBleTxPower(const char* label, esp_ble_power_type_t powerType) {
@@ -219,6 +234,11 @@ bool startBle() {
   BLECharacteristic* clock = service->createCharacteristic(BLE_CLOCK_UUID, BLECharacteristic::PROPERTY_READ);
   if (!clock) return false;
   clock->setCallbacks(&bleClockCallbacks);
+  bleLive = service->createCharacteristic(BLE_LIVE_UUID, BLECharacteristic::PROPERTY_INDICATE);
+  if (!bleLive) return false;
+  bleLive->setCallbacks(&bleTxCallbacks);
+  bleLiveSubscription = new BLE2902();
+  bleLive->addDescriptor(bleLiveSubscription);
   service->start();
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
   advertising->addServiceUUID(BLE_SERVICE_UUID);
@@ -242,8 +262,8 @@ void floatAppend(uint8_t* packet, size_t* offset, float value) {
 void packetHeaderAppend(uint8_t* packet, size_t* offset, uint8_t type,
                         size_t packetSize, int64_t timestamp, uint32_t index,
                         uint16_t count, uint16_t rate) {
-  memcpy(packet, "CLMB", 4);
-  *offset = 4;
+  memcpy(packet + *offset, "CLMB", 4);
+  *offset += 4;
   packet[(*offset)++] = 1;
   packet[(*offset)++] = type;
   littleEndianAppend(packet, offset, packetSize - PACKET_HEADER_SIZE, 2);
@@ -270,11 +290,8 @@ void sampleSemgCode(void*) {
 #endif
     //Serial.println(batch.samples[sampleI - 1]); // One value per line for Serial Plotter.
     if (sampleI == SEMG_SAMPLE_BATCH_SAMPLE_SIZE) {
-      if (xQueueSend(semgSampleBatchQueueHandle, &batch, 0) == pdPASS) {
-        xTaskNotifyGive(writeSampleBatchQueuesHandle);
-      } else {
-        error(); // Drop this batch without blocking acquisition.
-      }
+      xQueueOverwrite(semgSampleBatchQueueHandle, &batch);
+      xTaskNotifyGive(writeSampleBatchQueuesHandle);
       sampleI = 0;
     }
   }
@@ -340,53 +357,49 @@ void sampleImuCode(void*) {
     }
     batch.samples[sampleI++] = sample;
     if (sampleI == IMU_SAMPLE_BATCH_SAMPLE_SIZE) {
-      if (xQueueSend(imuSampleBatchQueueHandle, &batch, 0) == pdPASS) {
-        ++imuBatchQueued;
-        xTaskNotifyGive(writeSampleBatchQueuesHandle);
-      } else {
-        error();
-      }
+      xQueueOverwrite(imuSampleBatchQueueHandle, &batch);
+      ++imuBatchQueued;
+      xTaskNotifyGive(writeSampleBatchQueuesHandle);
       sampleI = 0;
     }
   }
 }
 
 void writeSampleBatchQueuesCode(void*) {
-  uint8_t packet[MAX_PACKET_SIZE];
+  uint8_t packet[IMU_PACKET_SIZE + SEMG_PACKET_SIZE];
   SemgSampleBatch semgBatch;
   ImuSampleBatch imuBatch;
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    bool received;
-    do {
-      received = false;
-      if (xQueueReceive(semgSampleBatchQueueHandle, &semgBatch, 0) == pdTRUE) {
-        received = true;
-        if (bleReady()) {
-          size_t offset = 0;
-          packetHeaderAppend(packet, &offset, 1, SEMG_PACKET_SIZE, semgBatch.ts,
-                             semgBatch.i, SEMG_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_SEMG_F);
-          for (uint16_t value : semgBatch.samples) {
-            littleEndianAppend(packet, &offset, value, 2);
-          }
-          bleWritePacket(packet, offset);
-        }
+    const uint32_t session = bleSession.load();
+    BLECharacteristic* tx = subscribedTx();
+    const bool hasImu = xQueueReceive(imuSampleBatchQueueHandle, &imuBatch, 0) == pdTRUE;
+    const bool hasSemg = xQueueReceive(semgSampleBatchQueueHandle, &semgBatch, 0) == pdTRUE;
+    if (!tx || (!hasImu && !hasSemg)) continue;
+
+    size_t offset = 0;
+    if (hasImu) {
+      packetHeaderAppend(packet, &offset, 2, IMU_PACKET_SIZE, imuBatch.ts,
+                         imuBatch.i, IMU_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_IMU_F);
+      for (const ImuSample& sample : imuBatch.samples) {
+        for (float value : sample.quaternion) floatAppend(packet, &offset, value);
+        for (float value : sample.acceleration) floatAppend(packet, &offset, value);
       }
-      if (xQueueReceive(imuSampleBatchQueueHandle, &imuBatch, 0) == pdTRUE) {
-        received = true;
-        if (bleReady()) {
-          size_t offset = 0;
-          packetHeaderAppend(packet, &offset, 2, IMU_PACKET_SIZE, imuBatch.ts,
-                             imuBatch.i, IMU_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_IMU_F);
-          for (const ImuSample& sample : imuBatch.samples) {
-            for (float value : sample.quaternion) floatAppend(packet, &offset, value);
-            for (float value : sample.acceleration) floatAppend(packet, &offset, value);
-          }
-          bleWritePacket(packet, offset);
-          ++imuBatchSent;
-        }
-      }
-    } while (received);
+    }
+    if (hasSemg) {
+      packetHeaderAppend(packet, &offset, 1, SEMG_PACKET_SIZE, semgBatch.ts,
+                         semgBatch.i, SEMG_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_SEMG_F);
+      for (uint16_t value : semgBatch.samples) littleEndianAppend(packet, &offset, value, 2);
+    }
+    // The live stream can carry both complete CLMB frames in one indication.
+    // Preserve separate notifications for older receivers.
+    if (tx == bleTx && hasImu && hasSemg) {
+      if (!bleWritePacket(tx, session, packet, IMU_PACKET_SIZE)) continue;
+      ++imuBatchSent;
+      bleWritePacket(tx, session, packet + IMU_PACKET_SIZE, SEMG_PACKET_SIZE);
+    } else if (bleWritePacket(tx, session, packet, offset) && hasImu) {
+      ++imuBatchSent;
+    }
   }
 }
 
@@ -537,8 +550,9 @@ void setup() {
     error();
     return;
   }
-  semgSampleBatchQueueHandle = xQueueCreate(SAMPLE_BATCH_QUEUE_SIZE, sizeof(SemgSampleBatch));
-  imuSampleBatchQueueHandle = xQueueCreate(SAMPLE_BATCH_QUEUE_SIZE, sizeof(ImuSampleBatch));
+  // One pending batch per stream. Acquisition replaces it while the radio is busy.
+  semgSampleBatchQueueHandle = xQueueCreate(1, sizeof(SemgSampleBatch));
+  imuSampleBatchQueueHandle = xQueueCreate(1, sizeof(ImuSampleBatch));
   if (!semgSampleBatchQueueHandle || !imuSampleBatchQueueHandle ||
       xTaskCreate(writeSampleBatchQueuesCode, "writeBatches", 8192, nullptr, 1,
                   &writeSampleBatchQueuesHandle) != pdPASS ||
@@ -576,7 +590,7 @@ void setup() {
 
 void loop() {
   // setup() can return early if the IMU fails; never dereference BLE pointers.
-  if (bleServer == nullptr || bleTxSubscription == nullptr) {
+  if (!bleServer || !bleTxSubscription || !bleLiveSubscription) {
     delay(1000);
     return;
   }
@@ -594,9 +608,10 @@ void loop() {
     lastPrint = millis();
 
     Serial.printf(
-      "[BLE] connected=%d notifications=%d session=%lu\n",
+      "[BLE] connected=%d notifications=%d indications=%d session=%lu\n",
       bleServer->getConnectedCount(),
       bleTxSubscription->getNotifications(),
+      bleLiveSubscription->getIndications(),
       (unsigned long)bleSession.load()
     );
     Serial.printf("[IMU] timer=%lu read_ok=%lu read_fail=%lu dt_skip=%lu "
