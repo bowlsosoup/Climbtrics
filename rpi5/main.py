@@ -36,7 +36,7 @@ else:
     from pose_mx import create_pose_landmarker, detect_pose   # chip backend
 
 from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector, draw_conditions
-from fusion import fuse_pose, enable_fusion, save_fusion_calibration
+from fusion import fuse_pose, enable_fusion, fusion_metadata, save_fusion_calibration
 from held_pose_alignment import ACTIVE_LIMBS, MAX_PAIR_AGE_S
 from assist_video import AssistVideoRecorder
 
@@ -45,7 +45,7 @@ from assist_video import AssistVideoRecorder
 # Set True to collect visible calibration data and enable corrections ONLY
 # once each limb is sufficiently calibrated.
 
-# Enables occlusion tracking and logs requests for future IMU correction.
+# Enables occlusion tracking and IMU correction for calibrated limbs.
 
 ENABLE_IMU_FUSION = True
 RECORD_ASSIST_VIDEO = True
@@ -230,6 +230,13 @@ def run():
                     "left_calf": CALF_PUSH_EMG_THRESHOLD,
                 })
 
+            corrected = [joint["limb"].replace("_", " ") for joint in fusion_metadata().values()
+                         if joint["source"] == "imu"]
+            if corrected:
+                cv2.putText(annotated, f"IMU correction | {', '.join(corrected)}",
+                            (10, height - 90), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
+                            (255, 235, 80), 2)
+
             if SHOW_WIREFRAME_JITTER and (moving_limbs or unstable_joints):
                 orange = (0, 165, 255)
                 for joint in (unstable_joints if points is not None else ()):
@@ -306,7 +313,7 @@ def run():
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
             if calibration is not None:
-                calibration.draw(annotated, frame_time, imu_timing)
+                annotated = calibration.draw(annotated, frame_time, imu_timing)
             if recorder is not None:
                 recorder.write(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)

@@ -5,6 +5,7 @@ import math
 import os
 import tempfile
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -12,25 +13,20 @@ import numpy as np
 
 
 CALIBRATION_PATH = Path(__file__).with_name("fusion_calibration.json")
+POSE_REFERENCE_DIR = Path(__file__).with_name("pose_reference")
 ACTIVE_LIMBS = ("left_forearm", "left_calf")
 JOINTS = {"left_forearm": (13, 15), "right_forearm": (14, 16),
           "left_calf": (25, 27), "right_calf": (26, 28)}
 # Target components in the wearer's outward, downward and forward directions.
-# The final pose is reserved for validation. Targets only guide pose selection.
+# Targets guide pose selection. Both holds contribute to the fit.
 POSES = {
     "forearm": (
         ("Wrist straight down", (0, 1, 0)),
-        ("Wrist forward, level with elbow", (0, 0, 1)),
-        ("Forearm sideways, away from torso", (1, 0, 0)),
-        ("Wrist diagonally up and forward", (0, -1, 1)),
-        ("Check: wrist diagonally up and out", (1, -1, 0)),
+        ("Side-on, wrist forward at elbow height", (0, 0, 1)),
     ),
     "calf": (
         ("Stand with shin straight down", (0, 1, 0)),
-        ("Bend knee, point shin behind you", (0, 0.3, -1)),
-        ("Angle shin down and out to your side", (1, 1, 0)),
-        ("Extend leg, angle shin down and forward", (0, 1, 1)),
-        ("Check: angle shin back and out", (1, 0.6, -1)),
+        ("Side-on, bend knee and point shin back", (0, 0.3, -1)),
     ),
 }
 HOLD_S = 1.0
@@ -39,8 +35,15 @@ MAX_PAIR_AGE_S = 0.30  # maximum timestamp difference for a held-pose camera/IMU
 MAX_HOLD_GAP_S = 0.30
 POSE_TOLERANCE_DEG = 24
 HOLD_STABILITY_DEG = 8
-VALIDATION_ERROR_DEG = 18
-METHOD = "guided_holds_v1"
+MIN_DIRECTION_SEPARATION_DEG = 30
+PROFILE_WIDTH_FRACTION = 0.72
+METHOD = "guided_projected_gravity_v3"
+WORLD_METHOD = "guided_gravity_holds_v2"
+SAVED_METHODS = ("guided_holds_v1", WORLD_METHOD, METHOD)
+POSE_REFERENCE_FILES = {
+    "forearm": ("straight_down.jpg", "forearm_forward.jpg"),
+    "calf": ("straight_down.jpg", "calf_back.jpg"),
+}
 
 
 def unit(v):
@@ -59,34 +62,36 @@ def degrees_between(a, b):
     return math.degrees(math.acos(np.clip(a @ b, -1, 1)))
 
 
-def fit_holds(pairs):
-    """Jointly fit a sensor-local bone axis and a proper reference-to-camera rotation."""
-    quats = np.array([q for q, _ in pairs])
-    target = np.array([v for _, v in pairs])
-    if np.linalg.svd(quats, compute_uv=False)[2] < 0.06:
-        return None  # Rotations about just one axis leave the mapping ambiguous.
-    rotations = np.array([rotation(q) for q in quats])
-    best = None
-    for seed in np.concatenate((np.eye(3), -np.eye(3))):
-        axis = seed
-        for _ in range(120):
-            fitted_axis = axis
-            source = rotations @ fitted_axis
-            u, _, vt = np.linalg.svd(target.T @ source)
-            u[:, -1] *= np.linalg.det(u @ vt)
-            mapping = u @ vt
-            updated = unit(np.einsum("nij,ni->j", rotations, target @ mapping))
-            if updated is None or np.linalg.norm(updated - axis) < 1e-7:
-                break
-            axis = updated
-        predicted = source @ mapping.T
-        errors = np.degrees(np.arccos(np.clip((predicted * target).sum(axis=1), -1, 1)))
-        rms = float(np.sqrt(np.mean(errors ** 2)))
-        if max(errors) <= 22 and (best is None or rms < best["fit_error_degrees"]):
-            best = dict(axis_sensor=fitted_axis.tolist(), reference_to_camera=mapping.tolist(),
-                        quaternion_order="wxyz", quaternion_direction="sensor_to_reference",
-                        handedness="right", fit_error_degrees=rms, method=METHOD)
-    return best if best and best["fit_error_degrees"] <= 14 else None
+def fit_holds(pairs, *, projected):
+    """Use the straight-down hold to fix the bone axis before fitting the camera."""
+    (q_down, cam_down), (q_side, cam_side) = pairs
+    # The wearable's Mahony reference has +Z up. For the first hold
+    # the limb points along gravity, so this determines the sensor-local axis.
+    reference_down = np.array([0., 0., -1.])
+    axis = rotation(q_down).T @ reference_down
+    reference_side = rotation(q_side) @ axis
+    imu_angle = degrees_between(reference_down, reference_side)
+    camera_angle = degrees_between(cam_down, cam_side)
+    camera_label = "Image" if projected else "Camera 3D"
+    minimum = MIN_DIRECTION_SEPARATION_DEG
+    for label, angle in (("IMU", imu_angle), (camera_label, camera_angle)):
+        if not minimum <= angle <= 180 - minimum:
+            raise ValueError(f"{label} directions too similar ({angle:.0f} deg apart)")
+
+    source = np.array([reference_down, reference_side])
+    target = np.array([cam_down, cam_side])
+    u, _, vt = np.linalg.svd(target.T @ source)
+    u[:, -1] *= np.linalg.det(u @ vt)
+    mapping = u @ vt
+    predicted = source @ mapping.T
+    errors = np.degrees(np.arccos(np.clip((predicted * target).sum(axis=1), -1, 1)))
+    rms = float(np.sqrt(np.mean(errors ** 2)))
+    if max(errors) > 22 or rms > 14:
+        raise ValueError(f"Angle mismatch: IMU {imu_angle:.0f} deg, {camera_label.lower()} {camera_angle:.0f} deg")
+    return dict(axis_sensor=axis.tolist(), reference_to_camera=mapping.tolist(),
+                quaternion_order="wxyz", quaternion_direction="sensor_to_reference",
+                handedness="right", fit_error_degrees=rms,
+                method=METHOD if projected else WORLD_METHOD)
 
 
 def body_axes(xyz):
@@ -99,6 +104,71 @@ def body_axes(xyz):
     return np.array([np.cross(forward, down), down, forward])
 
 
+def projected_down_error(image_points, prox, distal):
+    """Compare the visible limb to the shoulder-to-hip axis in pixel space."""
+    points = np.asarray(image_points, dtype=float)
+    if points.shape != (33, 2):
+        return None
+    limb = unit(points[distal] - points[prox])
+    down = unit(points[[23, 24]].mean(axis=0) - points[[11, 12]].mean(axis=0))
+    if limb is None or down is None:
+        return None
+    return degrees_between(limb, down)
+
+
+def projected_profile_error(image_points, prox, distal, shoulder, hip, forward, downward):
+    """Score forward/backward poses when the calibrated side faces the camera."""
+    points = np.asarray(image_points, dtype=float)
+    if points.shape != (33, 2):
+        return None
+    limb = unit(points[distal] - points[prox])
+    down = unit(points[hip] - points[shoulder])
+    if limb is None or down is None:
+        return None
+    right = np.array([down[1], -down[0]])
+    return degrees_between(limb, unit(forward * right + downward * down))
+
+
+def image_torso(points):
+    return points[[23, 24]].mean(axis=0) - points[[11, 12]].mean(axis=0)
+
+
+def torso_width_ratio(image_points):
+    points = np.asarray(image_points, dtype=float)
+    if points.shape != (33, 2):
+        return None
+    height = np.linalg.norm(image_torso(points))
+    if not np.isfinite(height) or height <= 1e-8:
+        return None
+    width = (np.linalg.norm(points[11] - points[12]) + np.linalg.norm(points[23] - points[24])) / 2
+    return width / height if np.isfinite(width) else None
+
+
+@lru_cache(maxsize=8)
+def pose_reference(name, step):
+    side, kind = name.split("_")
+    path = POSE_REFERENCE_DIR / POSE_REFERENCE_FILES[kind][step]
+    picture = cv2.imread(str(path)) if path.is_file() else None
+    if picture is not None and side == "right":
+        return cv2.flip(picture, 1)
+    return picture
+
+
+def draw_pose_reference(frame, picture, label, left, top, width, height):
+    picture_height, picture_width = picture.shape[:2]
+    scale = min((width - 8) / picture_width, (height - 24) / picture_height)
+    size = (max(1, round(picture_width * scale)), max(1, round(picture_height * scale)))
+    thumbnail = cv2.resize(picture, size, interpolation=cv2.INTER_AREA)
+    x = left + (width - size[0]) // 2
+    y = top + 4
+    frame[y:y + size[1], x:x + size[0]] = thumbnail
+    text_width = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, .4, 1)[0][0]
+    label_scale = .4 * min(1., (width - 8) / text_width)
+    text_width = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, label_scale, 1)[0][0]
+    cv2.putText(frame, label, (left + (width - text_width) // 2, y + size[1] + 14),
+                cv2.FONT_HERSHEY_SIMPLEX, label_scale, (255, 255, 255), 1, cv2.LINE_AA)
+
+
 @dataclass
 class LimbGuide:
     pairs: list = field(default_factory=list)
@@ -108,6 +178,11 @@ class LimbGuide:
     notice_until: float = 0
     status: str = "Face the camera"
     last_device_time: int | None = None
+    last_sample_capture: float | None = None
+    pose_error_deg: float | None = None
+    pose_error_in_image: bool = False
+    front_torso_width_ratio: float | None = None
+    projected_fit: bool | None = None
 
 
 class HeldPoseAlignment:
@@ -123,7 +198,7 @@ class HeldPoseAlignment:
             data = self._read()
             for name, guide in self.limbs.items():
                 fit = data.get("alignments", {}).get(name, {})
-                if (isinstance(fit, dict) and fit.get("method") == METHOD
+                if (isinstance(fit, dict) and fit.get("method") in SAVED_METHODS
                         and np.shape(fit.get("axis_sensor")) == (3,)
                         and np.shape(fit.get("reference_to_camera")) == (3, 3)
                         and name not in data.get("invalid_placements", [])):
@@ -163,14 +238,19 @@ class HeldPoseAlignment:
         self.pose_timing_status = "no pose"
         self.last_observation = -math.inf
 
-    def update(self, capture, now, landmarks, xyz, imu, unstable):
+    def update(self, capture, now, landmarks, xyz, imu, unstable, *, image_points=None):
         # The MX backend may serve a cached result on successive display frames.
+        pixels = np.asarray(image_points, dtype=float) if image_points is not None else None
+        if pixels is not None and pixels.shape != (33, 2):
+            pixels = None
+        projected = pixels is not None
+        pose_available = landmarks is not None and (projected or xyz is not None)
         repeated = self.last_capture == capture
         valid_age = 0 <= now - capture <= MAX_HOLD_GAP_S
         fresh = not repeated and valid_age
         self.pose_timing_status = ""
-        if landmarks is None or xyz is None:
-            self.pose_timing_status = "no 3D pose"
+        if not pose_available:
+            self.pose_timing_status = "no pose"
         elif not valid_age:
             self.pose_timing_status = f"pose age {(now - capture) * 1000:.0f} ms"
         elif repeated:
@@ -186,7 +266,9 @@ class HeldPoseAlignment:
                 self.matched_samples[name] = sample
             if guide.saved or now < guide.notice_until:
                 continue
-            if xyz is None or landmarks is None or len(landmarks) < 33:
+            if fresh or not valid_age:
+                guide.pose_error_deg = None
+            if not pose_available or len(landmarks) < 33:
                 guide.hold.clear()
                 guide.status = "Face camera with torso and limb visible"
                 continue
@@ -195,12 +277,26 @@ class HeldPoseAlignment:
                     guide.status = "Waiting for a fresh camera pose"
                 continue
             prox, distal = JOINTS[name]
-            joints = (11, 12, 23, 24, prox, distal)
+            side, kind = name.split("_")
+            if guide.pairs and guide.projected_fit is not None and guide.projected_fit != projected:
+                guide.hold.clear()
+                guide.status = "Waiting for the same camera landmark source"
+                continue
+            step = len(guide.pairs)
+            profile = step == 1 and projected
+            shoulder, hip = (11, 23) if side == "left" else (12, 24)
+            torso = (shoulder, hip) if profile else (11, 12, 23, 24)
+            joints = (*torso, prox, distal)
             if any((getattr(landmarks[i], "visibility", 0) or 0) < .65
                    or (getattr(landmarks[i], "presence", 1) or 0) < .65
-                   for i in joints) or unstable.intersection((prox, distal)):
+                   for i in joints):
                 guide.hold.clear()
-                guide.status = "Keep torso and both limb joints visible and steady"
+                guide.status = "Keep torso and both limb joints visible"
+                continue
+            if unstable.intersection((prox, distal)):
+                if guide.hold and capture - guide.hold[-1][0] > MAX_HOLD_GAP_S:
+                    guide.hold.clear()
+                guide.status = "Hold paused: wireframe jitter"
                 continue
             if sample is None:
                 if guide.hold and capture - guide.hold[-1][0] > MAX_HOLD_GAP_S:
@@ -208,9 +304,14 @@ class HeldPoseAlignment:
                 guide.status = "Waiting for synchronized IMU"
                 continue
             q = np.asarray(sample.get("quaternion", ()), float)
-            axes = body_axes(xyz)
-            direction = unit(xyz[distal] - xyz[prox])
-            if q.shape != (4,) or not .8 <= np.linalg.norm(q) <= 1.2 or axes is None or direction is None:
+            if projected:
+                # Both prompts put the limb in the image plane. Use the
+                # upright torso for vertical and the side-on limb for heading.
+                vector = pixels[distal] - pixels[prox] if profile else image_torso(pixels)
+                direction = unit(np.r_[vector, 0.])
+            else:
+                direction = unit(xyz[distal] - xyz[prox])
+            if q.shape != (4,) or not .8 <= np.linalg.norm(q) <= 1.2 or direction is None:
                 guide.hold.clear()
                 guide.status = "Waiting for valid orientation"
                 continue
@@ -221,18 +322,52 @@ class HeldPoseAlignment:
                 self.limbs[name] = LimbGuide(status="IMU clock restarted; repeat sequence")
                 continue
             if stamp == guide.last_device_time:
-                guide.status = "Waiting for the next IMU sample"
-                continue
+                if capture - guide.last_sample_capture > MAX_HOLD_GAP_S:
+                    guide.hold.clear()
+                    guide.status = "Waiting for a new IMU batch"
+                    continue
+                new_sample = False
+            else:
+                new_sample = True
+                guide.last_sample_capture = capture
             guide.last_device_time = stamp
-            side, kind = name.split("_")
-            _, target = POSES[kind][len(guide.pairs)]
-            if side == "right":
-                axes[0] *= -1
-            if degrees_between(direction, unit(target @ axes)) > POSE_TOLERANCE_DEG:
+            _, target = POSES[kind][step]
+            if profile:
+                width = torso_width_ratio(pixels)
+                if (guide.front_torso_width_ratio is not None
+                        and (width is None or width > PROFILE_WIDTH_FRACTION * guide.front_torso_width_ratio)):
+                    guide.hold.clear()
+                    guide.status = f"Turn your {side} side toward the camera"
+                    continue
+                # With the left side nearest the camera, forward projects
+                # to screen-left. With the right side nearest it is reversed.
+                sign = -1 if side == "left" else 1
+                error = projected_profile_error(pixels, prox, distal, shoulder, hip,
+                                                sign * target[2], target[1])
+            elif projected:
+                error = projected_down_error(pixels, prox, distal)
+            else:
+                axes = body_axes(xyz)
+                if axes is not None and side == "right":
+                    axes[0] *= -1
+                error = None if axes is None else degrees_between(direction, unit(target @ axes))
+            if error is None:
                 guide.hold.clear()
+                guide.status = "Waiting for valid orientation"
+                continue
+            if error > POSE_TOLERANCE_DEG:
+                guide.hold.clear()
+                guide.pose_error_deg = error
+                guide.pose_error_in_image = projected
                 guide.status = "Move into the indicated pose"
                 continue
-            self._hold(name, guide, capture, now, unit(q), direction)
+            if not new_sample:
+                # BLE delivers samples in batches. Keep the pose cue or hold
+                # visible between batches without counting the same pair twice.
+                held = guide.hold[-1][0] - guide.hold[0][0] if guide.hold else 0.
+                guide.status = f"Hold still  {min(held, HOLD_S):.1f} / {HOLD_S:.1f} s"
+                continue
+            self._hold(name, guide, capture, now, unit(q), direction, pixels)
 
         if self.camera_locked and (now - self.last_observation > 3
                                    or all(g.saved for g in self.limbs.values())):
@@ -242,7 +377,7 @@ class HeldPoseAlignment:
                 if not guide.saved:
                     self.limbs[name] = LimbGuide(status="Waiting for visible limb and IMU")
 
-    def _hold(self, name, guide, capture, now, q, direction):
+    def _hold(self, name, guide, capture, now, q, direction, image_points):
         hold = guide.hold
         if hold:
             _, initial_q, initial_dir = hold[0]
@@ -261,33 +396,31 @@ class HeldPoseAlignment:
         mean_direction = unit(np.mean([item[2] for item in hold], axis=0))
         hold.clear()
         guide.notice_until = now + 1.2
-        if guide.fit is None:
+        if not guide.pairs:
+            if image_points is not None:
+                guide.front_torso_width_ratio = torso_width_ratio(image_points)
+            guide.projected_fit = image_points is not None
             guide.pairs.append((mean_q, mean_direction))
-            guide.status = f"Pose {len(guide.pairs)} captured"
-            if len(guide.pairs) == len(POSES[name.split('_')[1]]) - 1:
-                guide.fit = fit_holds(guide.pairs)
-                if guide.fit is None:
-                    guide.pairs.clear()
-                    guide.status = "Fit uncertain; repeat the poses"
+            guide.status = "Pose 1 captured"
             return
-        fit = guide.fit
-        predicted = fit["reference_to_camera"] @ (rotation(mean_q) @ fit["axis_sensor"])
-        error = degrees_between(mean_direction, predicted)
-        if error > VALIDATION_ERROR_DEG:
+        try:
+            fit = fit_holds([*guide.pairs, (mean_q, mean_direction)],
+                            projected=image_points is not None)
+        except ValueError as exc:
             guide.pairs.clear()
-            guide.fit = None
-            guide.status = f"Check missed by {error:.0f} deg; repeat the poses"
+            guide.status = f"{exc}; repeat poses"
+            print(f"[fusion] {name}: {guide.status}")
             return
-        fit["validation_error_degrees"] = error
         try:
             self._save(name, fit)
         except (OSError, ValueError) as exc:
-            guide.status = "Save failed; see terminal and repeat check"
+            guide.status = "Save failed; see terminal and repeat pose 2"
             print(f"[fusion] Could not save {name}: {exc}")
             return
+        guide.fit = fit
         guide.saved = True
         guide.notice_until = now + 3
-        guide.status = f"Alignment saved (check error {error:.0f} deg)"
+        guide.status = f"Alignment saved (fit error {fit['fit_error_degrees']:.0f} deg)"
         print(f"[fusion] {name}: {guide.status}")
 
     def timing_lines(self, timing):
@@ -329,6 +462,8 @@ class HeldPoseAlignment:
 
     def draw(self, frame, now, timing=None):
         lines = []
+        references = []
+        normal_text = (255, 255, 255)
         for name, guide in self.limbs.items():
             if guide.saved and now >= guide.notice_until:
                 continue
@@ -338,17 +473,41 @@ class HeldPoseAlignment:
             if guide.saved or now < guide.notice_until:
                 lines.append(f"{label} - {guide.status}")
             else:
-                lines.extend((f"{label} {index+1}/{len(poses)} - {poses[index][0]}", guide.status))
+                status = guide.status
+                if guide.pose_error_deg is not None:
+                    source = "2D" if guide.pose_error_in_image else "3D"
+                    status += f" | {source} {guide.pose_error_deg:.0f} deg off (limit {POSE_TOLERANCE_DEG})"
+                prompt = f"{label} {index+1}/{len(poses)} - {poses[index][0]}"
+                if index == 1:
+                    side = name.split("_")[0]
+                    prompt += f" ({side} side to camera)"
+                lines.extend((prompt, status))
+                picture = pose_reference(name, index)
+                if picture is not None:
+                    references.append((picture, label))
         if lines and any(not guide.saved for guide in self.limbs.values()):
-            lines.insert(0, "Face camera | Follow one limb at a time")
+            lines.insert(0, "Keep camera level | Stand upright | Turn side-on for pose 2")
         if timing:
             lines.extend(self.timing_lines(timing))
-        if lines:
-            width = frame.shape[1]
-            left = min(200, width // 3)
-            cv2.rectangle(frame, (left, 0), (width, 22 * len(lines) + 4), (25, 25, 25), -1)
-            for i, line in enumerate(lines):
-                scale = min(.52, .52 * (width - left - 12) /
-                            max(1, cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, .52, 1)[0][0]))
-                cv2.putText(frame, line, (left + 6, 19 + i * 22), cv2.FONT_HERSHEY_SIMPLEX,
-                            scale, (255, 255, 255), 1, cv2.LINE_AA)
+        height, width = frame.shape[:2]
+        # Keep recording dimensions fixed between holds and after calibration.
+        max_lines = 2 + 3 * len(self.limbs)
+        output = cv2.copyMakeBorder(frame, 0, 22 * max_lines + 4, 0, 0,
+                                    cv2.BORDER_CONSTANT, value=(25, 25, 25))
+        reference_width = round(width * .35) if references and width >= 320 else 0
+        text_width = width - reference_width
+        for i, line in enumerate(lines):
+            scale = min(.52, .52 * (text_width - 16) /
+                        max(1, cv2.getTextSize(line, cv2.FONT_HERSHEY_SIMPLEX, .52, 1)[0][0]))
+            cv2.putText(output, line, (8, height + 19 + i * 22), cv2.FONT_HERSHEY_SIMPLEX,
+                        scale, normal_text, 1, cv2.LINE_AA)
+        if reference_width:
+            columns = min(2, len(references))
+            rows = (len(references) + columns - 1) // columns
+            card_width = reference_width // columns
+            card_height = (output.shape[0] - height) // rows
+            for index, (picture, label) in enumerate(references):
+                row, column = divmod(index, columns)
+                draw_pose_reference(output, picture, label, text_width + column * card_width,
+                                    height + row * card_height, card_width, card_height)
+        return output

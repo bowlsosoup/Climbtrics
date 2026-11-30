@@ -4,7 +4,66 @@
     "left_upper_arm": 0.26003539903340883,
     "left_forearm": 0.21018347553485467
   },
-  "alignments": {},
+  "alignments": {
+    "left_forearm": {
+      "axis_sensor": [
+        0.825225429952728,
+        -0.5280501738820781,
+        0.20041457936597928
+      ],
+      "reference_to_camera": [
+        [
+          0.28351239866776423,
+          0.9490411703560974,
+          0.13762840103256133
+        ],
+        [
+          0.03939423625944063,
+          0.13186990149505254,
+          -0.9904839338571929
+        ],
+        [
+          -0.9581590754938272,
+          0.28623624167602163,
+          -7.558480252482494e-18
+        ]
+      ],
+      "quaternion_order": "wxyz",
+      "quaternion_direction": "sensor_to_reference",
+      "handedness": "right",
+      "fit_error_degrees": 9.924107194617687,
+      "method": "guided_projected_gravity_v3"
+    },
+    "left_calf": {
+      "axis_sensor": [
+        0.9428395199705285,
+        -0.3066840095794894,
+        0.13037851759393249
+      ],
+      "reference_to_camera": [
+        [
+          -0.9950653833042102,
+          0.07470855344999958,
+          -0.0652955970265452
+        ],
+        [
+          0.06511234026687827,
+          -0.004888571982003464,
+          -0.9978659654527489
+        ],
+        [
+          -0.07486832504213427,
+          -0.997193428530987,
+          -2.476114662637849e-17
+        ]
+      ],
+      "quaternion_order": "wxyz",
+      "quaternion_direction": "sensor_to_reference",
+      "handedness": "right",
+      "fit_error_degrees": 2.561521595180774,
+      "method": "guided_projected_gravity_v3"
+    }
+  },
   "invalid_placements": [],
   "conventions": {
     "order": "wxyz",
