@@ -201,6 +201,7 @@ class PoseResult:
     pose_landmarks: list = field(default_factory=list)        # [[Landmark x33]] or []
     pose_world_landmarks: list = field(default_factory=list)  # [[Landmark x33]] or []
     segmentation_masks: object = None
+    timestamp_ms: int | None = None
 
 
 # =====================================================================
@@ -547,7 +548,7 @@ class MxPoseLandmarker:
         print("Detector backend: CPU")
 
     # ---------- called from your main loop ----------
-    def detect(self, frame_bgr):
+    def detect(self, frame_bgr, timestamp_ms=None):
         if self.error:
             raise RuntimeError(self.error)
         h, w = frame_bgr.shape[:2]
@@ -591,7 +592,7 @@ class MxPoseLandmarker:
             self._submitted += 1
             seq = self._submitted
             # replaces any frame the chip hasn't picked up yet (drop, don't queue)
-            self._slot = (rgb[np.newaxis, ...], M, w, h, time.perf_counter(), seq)
+            self._slot = (rgb[np.newaxis, ...], M, w, h, time.perf_counter(), seq, timestamp_ms)
             self._cond.notify_all()
             if WAIT_FOR_RESULT:
                 self._cond.wait_for(
@@ -609,8 +610,8 @@ class MxPoseLandmarker:
                     item, self._slot = self._slot, None
                 if item is None:
                     continue
-                tensor, M, w, h, t, seq = item
-                self._pending.append((M, w, h, t, seq))
+                tensor, M, w, h, t, seq, timestamp_ms = item
+                self._pending.append((M, w, h, t, seq, timestamp_ms))
                 return tensor              # (1, 256, 256, 3) float32 RGB 0..1
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
@@ -620,14 +621,14 @@ class MxPoseLandmarker:
     # ---------- AsyncAccl output callback: decode landmarks, plan next crop ----------
     def _output_cb(self, *outs):
         try:
-            M, w, h, t_sub, seq = self._pending.popleft()
+            M, w, h, t_sub, seq, timestamp_ms = self._pending.popleft()
             if not self._printed:
                 print("Model outputs:", [np.asarray(o).shape for o in outs])
                 self._printed = True
             with self._cond:
                 if seq >= self._min_seq:
                     self._last_landmark_output = time.monotonic()
-                    self._decode(outs, M, w, h)
+                    self._decode(outs, M, w, h, timestamp_ms)
                 self._result_seq = seq
                 self._cond.notify_all()
 
@@ -653,7 +654,7 @@ class MxPoseLandmarker:
             print("MX ERROR (output):", self.error)
             self._stop.set()
 
-    def _decode(self, outs, M, w, h):
+    def _decode(self, outs, M, w, h, timestamp_ms=None):
         landmarks, flag, hm = None, 0.0, None
         world_xyz = None
         for o in outs:                     # identify outputs by element count
@@ -728,7 +729,8 @@ class MxPoseLandmarker:
                 print("WARNING: no usable world landmarks from the pose DFP; "
                       "3D jitter checking is unavailable")
                 self._world_warned = True
-            self._result = PoseResult(pose_landmarks=[lm], pose_world_landmarks=world)
+            self._result = PoseResult(pose_landmarks=[lm], pose_world_landmarks=world,
+                                      timestamp_ms=timestamp_ms)
             return
 
         self._miss()
@@ -796,4 +798,4 @@ def create_pose_landmarker():
 
 
 def detect_pose(frame, landmarker, timestamp_ms=None):
-    return landmarker.detect(frame)
+    return landmarker.detect(frame, timestamp_ms)

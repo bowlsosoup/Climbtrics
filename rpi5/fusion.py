@@ -1,8 +1,9 @@
-"""Detect limb occlusion from MediaPipe and pass through camera points."""
+"""Guide wearable alignment, detect limb occlusion and pass through camera points."""
 
 import numpy as np
 
 from pose_cpu import LIMB_JOINTS
+from held_pose_alignment import HeldPoseAlignment
 
 ENTER_FRAMES = 2
 EXIT_FRAMES = 2
@@ -36,18 +37,24 @@ def world_points(world_landmarks):
 class LimbFusion:
     def __init__(self, enabled=False):
         self.enabled = enabled
+        self.guide = HeldPoseAlignment()
         self.modes = {name: {"mode": "camera", "pending_mode": "camera", "mode_frames": 0}
                       for name in LIMBS}
         self.last_metadata = {}
 
     def fuse(self, camera_points, landmarks, world_landmarks, imu_samples,
-             capture_time, image_size, *, unstable_joints=None):
+             capture_time, image_size, *, unstable_joints=None, pose_time=None):
         points = list(camera_points) if camera_points is not None else None
         self.last_metadata = {i: {"source": "camera", "confidence":
             float(getattr(lm, "visibility", 0.) or 0.)}
             for i, lm in enumerate(landmarks)} if landmarks is not None else {}
+        xyz = world_points(world_landmarks) if self.enabled else None
+        if self.enabled:
+            self.guide.update(capture_time if pose_time is None else pose_time, capture_time,
+                              landmarks, xyz, imu_samples or {},
+                              set() if unstable_joints is None else set(unstable_joints))
         if (points is None or not self.enabled or landmarks is None
-                or world_points(world_landmarks) is None or image_size is None):
+                or xyz is None or image_size is None):
             for state in self.modes.values():
                 state.update(mode="camera", pending_mode="camera", mode_frames=0)
             return points
@@ -98,10 +105,13 @@ _default_engine = LimbFusion(enabled=False)
 def enable_fusion(enabled=True):
     _default_engine.enabled = bool(enabled)
     print(f"[fusion] correction {'enabled' if enabled else 'disabled'}")
+    if enabled:
+        print("[fusion] Face the camera for guided alignment; press C to recalibrate.")
+        return _default_engine.guide
 
 
 def save_fusion_calibration():
-    """Compatibility hook for shutdown. Detection has no calibration to save."""
+    """Each validated limb is saved immediately by the guide."""
 
 
 def fusion_metadata():
@@ -110,8 +120,8 @@ def fusion_metadata():
 
 def fuse_pose(camera_points, camera_landmarks, sensor_snapshot, frame_time,
               *, world_landmarks=None, image_size=None, imu_samples=None,
-              unstable_joints=None):
+              unstable_joints=None, pose_time=None):
     """Drop-in replacement; old four-argument calls are camera-only safe."""
     return _default_engine.fuse(camera_points, camera_landmarks, world_landmarks,
                                 imu_samples, frame_time, image_size,
-                                unstable_joints=unstable_joints)
+                                unstable_joints=unstable_joints, pose_time=pose_time)

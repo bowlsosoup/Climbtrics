@@ -37,6 +37,7 @@ else:
 
 from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector, draw_conditions
 from fusion import fuse_pose, enable_fusion, save_fusion_calibration
+from held_pose_alignment import ACTIVE_LIMBS, MAX_PAIR_AGE_S
 from assist_video import AssistVideoRecorder
 
 # ================= IMU POSE CORRECTION =================
@@ -69,6 +70,7 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # None discovers by advertised name (imu-N or wearable-N). Set a BLE address
 # here to select a specific device; Classic Bluetooth addresses may differ.
 BT_DEVICES = dict.fromkeys((*JITTER_IMU_DEVICES, "climbtrics-imu-5"))
+BT_DEVICES.update({device: None for device, limb in DEVICE_LOCATIONS.items() if limb in ACTIVE_LIMBS})
 
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
@@ -107,7 +109,7 @@ def run():
     condition_detector = ConditionDetector()
     jitter_check = (WireframeJitterCheck()
                     if SHOW_WIREFRAME_JITTER or ENABLE_IMU_FUSION else None)
-    enable_fusion(ENABLE_IMU_FUSION)
+    calibration = enable_fusion(ENABLE_IMU_FUSION)
     recorder = AssistVideoRecorder() if RECORD_ASSIST_VIDEO else None
 
     try:
@@ -137,6 +139,8 @@ def run():
             sensor_snapshot = get_sensor_snapshot(frame_time)
             timestamp_ms = int((frame_time - start_time) * 1000)
             pose_result = detect_pose(frame, landmarker, timestamp_ms)
+            result_ms = getattr(pose_result, "timestamp_ms", None)
+            pose_time = frame_time if result_ms is None else start_time + result_ms / 1000
 
             # ====================================================
             # CAMERA POSE + SENSOR FUSION
@@ -159,7 +163,13 @@ def run():
                              if getattr(pose_result, "pose_world_landmarks", None)
                              else None)
                 target = track_point(landmarks)
-                imu_samples = get_imu_samples(frame_time, before_s=0.5)
+                # Include the guide's full pairing window around the source
+                # pose, which can predate this frame on the async MX backend.
+                imu_samples = get_imu_samples(
+                    frame_time,
+                    before_s=max(0.5, frame_time - pose_time + MAX_PAIR_AGE_S),
+                    after_s=MAX_PAIR_AGE_S,
+                )
 
             moving_limbs = ()
             unstable_joints = None
@@ -181,6 +191,7 @@ def run():
                 image_size=(width, height),
                 imu_samples=imu_samples,
                 unstable_joints=unstable_joints,
+                pose_time=pose_time,
             )
             # ====================================================
             # GET EMG FEATURES
@@ -236,7 +247,12 @@ def run():
             dt = min(now - prev_time, 0.2)
             prev_time = now
 
-            if target is not None:
+            if calibration is not None and calibration.camera_locked:
+                pt.set_target(pan_us=pt.pan_us, tilt_us=pt.tilt_us)
+                searching = False
+                last_seen = now
+                status = "CALIBRATING - camera held"
+            elif target is not None:
                 searching = False
                 ex, ey = to_error(*target)
                 pt.update(ex, ey)
@@ -288,10 +304,15 @@ def run():
             cv2.putText(annotated, f"FPS: {fps:.1f}", (10, 60),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
+            if calibration is not None:
+                calibration.draw(annotated, frame_time)
             if recorder is not None:
                 recorder.write(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("c"), ord("C")) and calibration is not None:
+                calibration.restart()
+            if key == ord("q"):
                 break
 
     finally:

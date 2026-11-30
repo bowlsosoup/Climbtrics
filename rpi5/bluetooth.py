@@ -7,12 +7,19 @@ import time
 from dataclasses import dataclass
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakError
 
 from sensors import DEVICE_LOCATIONS, close_log, on_batch, open_log, set_connected
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 SEMG_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 IMU_UUID = "6e400004-b5a3-f393-e0a9-e50e24dcca9e"
+CLOCK_UUID = "6e400005-b5a3-f393-e0a9-e50e24dcca9e"
+CLOCK_REPLY = struct.Struct("<q")  # esp_timer_get_time(), microseconds since boot
+CLOCK_PROBES = 6
+CLOCK_MIN_REPLIES = 3
+CLOCK_PROBE_TIMEOUT_S = 0.25
+CLOCK_MAX_UNCERTAINTY_S = 0.050
 # Must match SAMPLE_SEMG_F and SAMPLE_IMU_F in the compact wearable firmware.
 SAMPLE_RATES = {1: 50, 2: 100}
 COMPACT_HEADER = struct.Struct("<cHqIH")
@@ -124,6 +131,52 @@ def decode_notification(kind, data):
     return Batch(kind, timestamp, index, SAMPLE_RATES[kind], samples)
 
 
+async def measure_clock_offset(name, client):
+    """Bound Pi monotonic time minus wearable time using fresh GATT reads."""
+    if client.services.get_characteristic(CLOCK_UUID) is None:
+        print(f"[{name}] Clock sync unavailable on wearable; using packet arrival timing.", flush=True)
+        return None
+
+    lower, upper = -math.inf, math.inf
+    replies = 0
+    best_rtt = math.inf
+    previous_us = -1
+    for _ in range(CLOCK_PROBES):
+        sent = time.monotonic()
+        try:
+            data = await asyncio.wait_for(
+                client.read_gatt_char(CLOCK_UUID, use_cached=False), CLOCK_PROBE_TIMEOUT_S
+            )
+        except (asyncio.TimeoutError, BleakError, OSError):
+            if not client.is_connected:
+                break
+            continue
+        received = time.monotonic()
+        if len(data) != CLOCK_REPLY.size:
+            continue
+        device_us, = CLOCK_REPLY.unpack(data)
+        if device_us <= previous_us:
+            continue
+        previous_us = device_us
+        device_s = device_us / 1_000_000
+        # The on-read timestamp was taken between send and receipt. Intersect
+        # these intervals so a slow or asymmetric exchange cannot widen the fit.
+        lower = max(lower, sent - device_s)
+        upper = min(upper, received - device_s)
+        best_rtt = min(best_rtt, received - sent)
+        replies += 1
+
+    uncertainty = (upper - lower) / 2
+    if replies >= CLOCK_MIN_REPLIES and 0 <= uncertainty <= CLOCK_MAX_UNCERTAINTY_S:
+        print(f"[{name}] Clock sync ready ({replies}/{CLOCK_PROBES} reads, "
+              f"best RTT {best_rtt * 1000:.1f} ms, offset uncertainty "
+              f"+/-{uncertainty * 1000:.1f} ms).", flush=True)
+        return (lower + upper) / 2
+    print(f"[{name}] Clock sync inconclusive ({replies}/{CLOCK_PROBES} reads); "
+          "using packet arrival timing.", flush=True)
+    return None
+
+
 async def receive_device(name, device, queue, connected_event=None):
     disconnected = asyncio.Event()
     legacy = FrameDecoder()
@@ -137,35 +190,39 @@ async def receive_device(name, device, queue, connected_event=None):
             print(f"[{name}] First notification: {len(data)} bytes; "
                   f"prefix={bytes(data[:24]).hex(' ')}", flush=True)
 
-    def enqueue(batch):
+    def enqueue(batch, received, host_time):
         nonlocal decoded
         decoded += 1
         if decoded == 1:
             print(f"[{name}] First decoded batch: kind={batch.kind}, "
                   f"samples={len(batch.samples)}, rate={batch.rate_hz}Hz", flush=True)
         try:
-            queue.put_nowait((name, batch))
+            queue.put_nowait((name, batch, received, host_time, session))
         except asyncio.QueueFull:
             # Drop whole batches; subsequent batch indices expose the gap.
             pass
 
     def compact_callback(kind):
         def notification(characteristic, data):
+            received, host_time = time.monotonic(), time.time()
             record_notification(data)
             try:
-                enqueue(decode_notification(kind, data))
+                enqueue(decode_notification(kind, data), received, host_time)
             except ValueError as exc:
                 print(f"[{name}] Dropped notification: {exc}", flush=True)
         return notification
 
     def legacy_callback(characteristic, data):
+        received, host_time = time.monotonic(), time.time()
         record_notification(data)
         for batch in legacy.feed(data):
             if batch.kind != 2 or all(math.isfinite(v) for sample in batch.samples for v in sample):
-                enqueue(batch)
+                enqueue(batch, received, host_time)
 
     try:
         async with BleakClient(device, disconnected_callback=lambda _: disconnected.set()) as client:
+            offset = await measure_clock_offset(name, client)
+            session = set_connected(name, True, clock_offset_s=offset)
             compact = client.services.get_characteristic(IMU_UUID) is not None
             if compact:
                 await client.start_notify(SEMG_UUID, compact_callback(1))
@@ -174,7 +231,6 @@ async def receive_device(name, device, queue, connected_event=None):
                 await client.start_notify(SEMG_UUID, legacy_callback)
             # Let the firmware enforce minimum MTU. BlueZ's public mtu_size
             # can report 23 even when a larger MTU has been negotiated.
-            set_connected(name, True)
             if connected_event is not None:
                 connected_event.set()
             print(f"[{name}/{DEVICE_LOCATIONS[name]}] BLE connected to {device.address} "
@@ -196,10 +252,10 @@ async def receive_device(name, device, queue, connected_event=None):
 
 async def consume_batches(queue):
     while True:
-        name, batch = await queue.get()
+        name, batch, received, host_time, session = await queue.get()
         try:
             # Keep CSV writes and processing off the BLE event loop.
-            await asyncio.to_thread(on_batch, name, batch)
+            await asyncio.to_thread(on_batch, name, batch, received, host_time, session)
         finally:
             queue.task_done()
 

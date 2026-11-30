@@ -36,11 +36,9 @@ LOG_FILE = f"wearable_data/climbtrics_{datetime.now():%Y%m%d_%H%M%S}.csv"
 # ================= SHARED SENSOR DATA =================
 
 sensor_lock = threading.Lock()
-# One-way BLE notifications have no exact host/device clock synchronization.
-# Estimate offset from low-delay packet arrivals; this remains approximate.
 imu_history = {name: deque(maxlen=IMU_BUFFER_MAXLEN) for name in DEVICE_NAMES}
 clock_candidates = {name: deque(maxlen=CLOCK_WINDOW) for name in DEVICE_NAMES}
-clock_offsets = {name: None for name in DEVICE_NAMES}
+handshake_offsets = {name: None for name in DEVICE_NAMES}
 csv_lock = threading.Lock()
 
 sensor_history = {
@@ -70,6 +68,7 @@ def create_stream_stats():
 stats = {
     name: {
         "connected": False,
+        "session": 0,
         "streams": {
             kind: create_stream_stats()
             for kind in SENSOR_TYPES
@@ -123,14 +122,21 @@ def close_log():
         _csv_writer = None
 
 
-def set_connected(device_name, connected):
+def set_connected(device_name, connected, *, clock_offset_s=None):
     with sensor_lock:
-        stats[device_name]["connected"] = connected
+        device = stats[device_name]
+        device["connected"] = connected
+        if connected:
+            device["session"] += 1
+            handshake_offsets[device_name] = clock_offset_s
+            clock_candidates[device_name].clear()
+            imu_history[device_name].clear()
+        return device["session"]
 
 
 # ================= PROCESS SENSOR BATCHES =================
 
-def on_batch(device_name, batch):
+def on_batch(device_name, batch, received=None, host_time=None, session=None):
     """Store one validated batch from bluetooth.py.
 
     kind=1: one uint16 raw sEMG sample
@@ -144,11 +150,14 @@ def on_batch(device_name, batch):
     kind = batch.kind
     sensor = SENSOR_TYPES[kind]
 
-    received = time.monotonic()
-    host_time = time.time()
+    received = time.monotonic() if received is None else received
+    host_time = time.time() if host_time is None else host_time
     count = len(batch.samples)
 
     with sensor_lock:
+        # A queued batch from before reconnect belongs to a different clock fit.
+        if session is not None and session != stats[device_name]["session"]:
+            return
         stream = stats[device_name]["streams"][kind]
 
         old_index = stream["last_index"]
@@ -188,20 +197,23 @@ def on_batch(device_name, batch):
             )) / 1_000_000.0
             candidate = received - last_dev_s
             offsets = clock_candidates[device_name]
-            if (old_timestamp is not None and
+            if (offsets and old_timestamp is not None and
                     batch.timestamp_us < old_timestamp):
+                handshake_offsets[device_name] = None
                 offsets.clear()
                 imu_history[device_name].clear()
-            if offsets and candidate < min(offsets) - 0.5:
+            offset = handshake_offsets[device_name]
+            if offset is None and offsets and candidate < min(offsets) - 0.5:
                 # Sudden clock discontinuity (e.g. wearable restarted).
                 offsets.clear()
                 imu_history[device_name].clear()
             offsets.append(candidate)
-            # Minimum-delay estimate; unknown constant Bluetooth latency remains.
-            clock_offsets[device_name] = min(offsets)
-            offset = clock_offsets[device_name]
             jitter = max(offsets) - min(offsets)
-            clock_ready = len(offsets) >= 8 and jitter <= 0.15
+            clock_ready = offset is not None
+            if not clock_ready:
+                # Fallback for devices without a successful two-way exchange.
+                offset = min(offsets)
+                clock_ready = len(offsets) >= 8 and jitter <= 0.15
 
         # Process each sample in the batch
         for i, sample in enumerate(batch.samples):
