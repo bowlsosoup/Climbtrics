@@ -30,6 +30,8 @@ HISTORY_LENGTH = 12000
 IMU_BUFFER_SECONDS = 3.0
 IMU_BUFFER_MAXLEN = 600  # at most 600 samples per wearable
 CLOCK_WINDOW = 80       # recent packet-delay observations per wearable
+CLOCK_MIN_BATCHES = 8
+CLOCK_MAX_SPREAD_S = 0.15
 
 LOG_FILE = f"wearable_data/climbtrics_{datetime.now():%Y%m%d_%H%M%S}.csv"
 
@@ -122,15 +124,17 @@ def close_log():
         _csv_writer = None
 
 
-def set_connected(device_name, connected, *, clock_offset_s=None):
+def set_connected(device_name, connected, *, clock_offset_s=None, keep_timing=False):
+    """Give each new subscription a generation, even if a retry kept the previous clock fit."""
     with sensor_lock:
         device = stats[device_name]
         device["connected"] = connected
         if connected:
             device["session"] += 1
-            handshake_offsets[device_name] = clock_offset_s
-            clock_candidates[device_name].clear()
-            imu_history[device_name].clear()
+            if not keep_timing:
+                handshake_offsets[device_name] = clock_offset_s
+                clock_candidates[device_name].clear()
+                imu_history[device_name].clear()
         return device["session"]
 
 
@@ -213,7 +217,7 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
             if not clock_ready:
                 # Fallback for devices without a successful two-way exchange.
                 offset = min(offsets)
-                clock_ready = len(offsets) >= 8 and jitter <= 0.15
+                clock_ready = len(offsets) >= CLOCK_MIN_BATCHES and jitter <= CLOCK_MAX_SPREAD_S
 
         # Process each sample in the batch
         for i, sample in enumerate(batch.samples):
@@ -314,23 +318,49 @@ def get_sensor_snapshot(frame_time):
 
 # ================= IMU HISTORY FOR POSE FUSION =================
 
-def get_imu_samples(frame_time, before_s=0.40, after_s=0.10):
-    """Nonblocking snapshot for timestamp interpolation around camera capture.
+def latest_imu_age(device_name, now):
+    """Age of the newest IMU sample on the Pi clock, including a stalled stream."""
+    with sensor_lock:
+        # Candidates are cleared at the start of each timing session. The raw
+        # history retains the last sample even after it ages out of pose history.
+        if not clock_candidates[device_name]:
+            return None
+        sample = sensor_history[device_name]["IMU"][-1]
+        return now - sample["host_aligned_time"]
 
-    Each IMU has a device timestamp AND an approximately aligned Pi monotonic
-    timestamp. No sensor data is manufactured when a clock or stream is missing.
-    """
-    result = {}
+
+def get_imu_samples(frame_time, before_s=0.40, after_s=0.10):
+    """Nonblocking snapshot for timestamp interpolation around camera capture."""
+    samples, _ = get_imu_frame_data(frame_time, frame_time, before_s, after_s)
+    return samples
+
+
+def get_imu_frame_data(frame_time, pose_time, before_s, after_s, timing_limbs=()):
+    """Take one snapshot for pairing and for diagnosing samples outside its window."""
+    result, timing = {}, {}
     with sensor_lock:
         for name, buffer in imu_history.items():
+            limb = DEVICE_LOCATIONS[name]
             # Time-bound storage even when packet rate is low.
             while buffer and frame_time - buffer[0]["received_monotonic"] > IMU_BUFFER_SECONDS:
                 buffer.popleft()
-            recent = [dict(s) for s in buffer if
-                      frame_time - before_s <= s["host_aligned_time"] <= frame_time + after_s]
-            if recent:
-                result[DEVICE_LOCATIONS[name]] = recent
-    return result
+            if pose_time is not None:
+                recent = [dict(s) for s in buffer if
+                          frame_time - before_s <= s["host_aligned_time"] <= frame_time + after_s]
+                if recent:
+                    result[limb] = recent
+            if limb in timing_limbs:
+                # Keep near misses out of the samples used by fusion and coaching.
+                nearest = None if pose_time is None else min(
+                    buffer, key=lambda s: abs(s["host_aligned_time"] - pose_time), default=None
+                )
+                offsets = clock_candidates[name]
+                received = stats[name]["streams"][2]["last_received"] if offsets else None
+                timing[limb] = dict(nearest=nearest, connected=stats[name]["connected"],
+                                    handshake=handshake_offsets[name] is not None,
+                                    packet_age_s=None if received is None else max(0., frame_time - received),
+                                    batches_needed=max(0, CLOCK_MIN_BATCHES - len(offsets)))
+    return result, timing
 
 
 def imu_motion_detected(imu_samples, frame_time, threshold_m_s2, *, device=None):

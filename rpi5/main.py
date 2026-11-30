@@ -13,7 +13,7 @@ from sensors import (
     DEVICE_NAMES,
     JITTER_IMU_DEVICES,
     get_sensor_snapshot,
-    get_imu_samples,
+    get_imu_frame_data,
     imu_motion_detected,
     get_emg_rms
 )
@@ -50,6 +50,7 @@ from assist_video import AssistVideoRecorder
 ENABLE_IMU_FUSION = True
 RECORD_ASSIST_VIDEO = True
 SHOW_WIREFRAME_JITTER = True
+SHOW_IMU_TIMING = True  # Display per-limb timing alongside the fusion guide.
 # Change in the acceleration vector over up to 0.10 s, in m/s².
 ARM_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
 LEG_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
@@ -110,6 +111,7 @@ def run():
     jitter_check = (WireframeJitterCheck()
                     if SHOW_WIREFRAME_JITTER or ENABLE_IMU_FUSION else None)
     calibration = enable_fusion(ENABLE_IMU_FUSION)
+    timing_limbs = ACTIVE_LIMBS if calibration is not None and SHOW_IMU_TIMING else ()
     recorder = AssistVideoRecorder() if RECORD_ASSIST_VIDEO else None
 
     try:
@@ -151,7 +153,6 @@ def run():
             landmarks = None
             target = None
             world_lms = None
-            imu_samples = {}
 
             if pose_result.pose_landmarks:
                 landmarks = pose_result.pose_landmarks[0]
@@ -163,13 +164,13 @@ def run():
                              if getattr(pose_result, "pose_world_landmarks", None)
                              else None)
                 target = track_point(landmarks)
-                # Include the guide's full pairing window around the source
-                # pose, which can predate this frame on the async MX backend.
-                imu_samples = get_imu_samples(
-                    frame_time,
-                    before_s=max(0.5, frame_time - pose_time + MAX_PAIR_AGE_S),
-                    after_s=MAX_PAIR_AGE_S,
-                )
+
+            # Pair against the source pose, which can predate this frame on MX.
+            imu_samples, imu_timing = get_imu_frame_data(
+                frame_time, pose_time if landmarks is not None else None,
+                before_s=max(0.5, frame_time - pose_time + MAX_PAIR_AGE_S),
+                after_s=MAX_PAIR_AGE_S, timing_limbs=timing_limbs,
+            )
 
             moving_limbs = ()
             unstable_joints = None
@@ -305,7 +306,7 @@ def run():
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
             if calibration is not None:
-                calibration.draw(annotated, frame_time)
+                calibration.draw(annotated, frame_time, imu_timing)
             if recorder is not None:
                 recorder.write(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)

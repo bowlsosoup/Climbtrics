@@ -9,22 +9,28 @@ from dataclasses import dataclass
 from bleak import BleakClient, BleakScanner
 from bleak.exc import BleakError
 
-from sensors import DEVICE_LOCATIONS, close_log, on_batch, open_log, set_connected
+from sensors import DEVICE_LOCATIONS, close_log, latest_imu_age, on_batch, open_log, set_connected
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 SEMG_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 IMU_UUID = "6e400004-b5a3-f393-e0a9-e50e24dcca9e"
 CLOCK_UUID = "6e400005-b5a3-f393-e0a9-e50e24dcca9e"
+LIVE_UUID = "6e400006-b5a3-f393-e0a9-e50e24dcca9e"
 CLOCK_REPLY = struct.Struct("<q")  # esp_timer_get_time(), microseconds since boot
 CLOCK_PROBES = 6
 CLOCK_MIN_REPLIES = 3
 CLOCK_PROBE_TIMEOUT_S = 0.25
 CLOCK_MAX_UNCERTAINTY_S = 0.050
+CLOCK_RESYNC_DELAY_S = 0.500  # Age of the latest IMU sample on the Pi clock
+CLOCK_RESYNC_CHECK_S = 0.25   # Require two consecutive checks above the limit
+CLOCK_RESYNC_COOLDOWN_S = 5.0
 # Must match SAMPLE_SEMG_F and SAMPLE_IMU_F in the compact wearable firmware.
 SAMPLE_RATES = {1: 50, 2: 100}
 COMPACT_HEADER = struct.Struct("<cHqIH")
 
 RECONNECT_DELAY = 3.0
+MISSING_DEVICE_RESCAN_S = 12.0  # Leave airtime for active telemetry between scans.
+MAX_RECEIVER_QUEUE_AGE_S = 0.15  # Time waiting on the Pi after BLE receipt.
 MAGIC = b"CLMB"
 FRAME_HEADER = struct.Struct("<4sBBH")
 BATCH_HEADER = struct.Struct("<qIHH")
@@ -134,7 +140,7 @@ def decode_notification(kind, data):
 async def measure_clock_offset(name, client):
     """Bound Pi monotonic time minus wearable time using fresh GATT reads."""
     if client.services.get_characteristic(CLOCK_UUID) is None:
-        print(f"[{name}] Clock sync unavailable on wearable; using packet arrival timing.", flush=True)
+        print(f"[{name}] Clock sync unavailable on wearable.", flush=True)
         return None
 
     lower, upper = -math.inf, math.inf
@@ -172,14 +178,12 @@ async def measure_clock_offset(name, client):
               f"best RTT {best_rtt * 1000:.1f} ms, offset uncertainty "
               f"+/-{uncertainty * 1000:.1f} ms).", flush=True)
         return (lower + upper) / 2
-    print(f"[{name}] Clock sync inconclusive ({replies}/{CLOCK_PROBES} reads); "
-          "using packet arrival timing.", flush=True)
+    print(f"[{name}] Clock sync inconclusive ({replies}/{CLOCK_PROBES} reads).", flush=True)
     return None
 
 
 async def receive_device(name, device, queue, connected_event=None):
     disconnected = asyncio.Event()
-    legacy = FrameDecoder()
     notifications = 0
     decoded = 0
 
@@ -190,62 +194,106 @@ async def receive_device(name, device, queue, connected_event=None):
             print(f"[{name}] First notification: {len(data)} bytes; "
                   f"prefix={bytes(data[:24]).hex(' ')}", flush=True)
 
-    def enqueue(batch, received, host_time):
+    def enqueue(batch, received, host_time, session):
         nonlocal decoded
         decoded += 1
         if decoded == 1:
             print(f"[{name}] First decoded batch: kind={batch.kind}, "
                   f"samples={len(batch.samples)}, rate={batch.rate_hz}Hz", flush=True)
-        try:
-            queue.put_nowait((name, batch, received, host_time, session))
-        except asyncio.QueueFull:
-            # Drop whole batches; subsequent batch indices expose the gap.
-            pass
+        if queue.full():
+            queue.get_nowait()
+            queue.task_done()
+        queue.put_nowait((name, batch, received, host_time, session))
 
-    def compact_callback(kind):
+    def batch_callback(kind, session, decoder):
         def notification(characteristic, data):
             received, host_time = time.monotonic(), time.time()
             record_notification(data)
+            if kind is None:
+                for batch in decoder.feed(data):
+                    if batch.kind != 2 or all(math.isfinite(v) for sample in batch.samples for v in sample):
+                        enqueue(batch, received, host_time, session)
+                return
             try:
-                enqueue(decode_notification(kind, data), received, host_time)
+                enqueue(decode_notification(kind, data), received, host_time, session)
             except ValueError as exc:
                 print(f"[{name}] Dropped notification: {exc}", flush=True)
         return notification
 
-    def legacy_callback(characteristic, data):
-        received, host_time = time.monotonic(), time.time()
-        record_notification(data)
-        for batch in legacy.feed(data):
-            if batch.kind != 2 or all(math.isfinite(v) for sample in batch.samples for v in sample):
-                enqueue(batch, received, host_time)
+    async def subscribe(client, streams, session):
+        # A pause can split a CLMB frame. Each subscription owns its decoder
+        # and timing session, including callbacks already queued by BlueZ.
+        decoder = FrameDecoder()
+        for uuid, kind in streams:
+            await client.start_notify(uuid, batch_callback(kind, session, decoder))
+        return decoder
 
     try:
         async with BleakClient(device, disconnected_callback=lambda _: disconnected.set()) as client:
             offset = await measure_clock_offset(name, client)
+            if offset is None:
+                print(f"[{name}] Using packet arrival timing.", flush=True)
             session = set_connected(name, True, clock_offset_s=offset)
-            compact = client.services.get_characteristic(IMU_UUID) is not None
-            if compact:
-                await client.start_notify(SEMG_UUID, compact_callback(1))
-                await client.start_notify(IMU_UUID, compact_callback(2))
+            if client.services.get_characteristic(LIVE_UUID) is not None:
+                protocol = "confirmed CLMB"
+                streams = ((LIVE_UUID, None),)
+            elif client.services.get_characteristic(IMU_UUID) is not None:
+                protocol = "compact"
+                streams = ((SEMG_UUID, 1), (IMU_UUID, 2))
             else:
-                await client.start_notify(SEMG_UUID, legacy_callback)
+                protocol = "legacy"
+                streams = ((SEMG_UUID, None),)
+            legacy = await subscribe(client, streams, session)
             # Let the firmware enforce minimum MTU. BlueZ's public mtu_size
             # can report 23 even when a larger MTU has been negotiated.
             if connected_event is not None:
                 connected_event.set()
             print(f"[{name}/{DEVICE_LOCATIONS[name]}] BLE connected to {device.address} "
-                  f"({'compact' if compact else 'legacy'} protocol)", flush=True)
+                  f"({protocol} protocol)", flush=True)
+            supports_clock = client.services.get_characteristic(CLOCK_UUID) is not None
+            check_interval = CLOCK_RESYNC_CHECK_S if supports_clock else 5.0
+            next_report = time.monotonic() + 5.0
+            retry_after = 0.0
+            late_on_last_check = False
             while not disconnected.is_set():
                 try:
-                    await asyncio.wait_for(disconnected.wait(), timeout=5)
+                    await asyncio.wait_for(disconnected.wait(), timeout=check_interval)
+                    break
                 except asyncio.TimeoutError:
-                    if decoded == 0:
-                        print(f"[{name}] Waiting for data: {notifications} notifications, "
-                              f"0 decoded batches, {legacy.discarded_bytes} discarded bytes. "
-                              + ("Check wearable acquisition and notification transmission."
-                                 if notifications == 0 else
-                                 "Notification bytes do not form valid batches for the selected protocol."),
-                              flush=True)
+                    pass
+                now = time.monotonic()
+                if decoded == 0 and now >= next_report:
+                    print(f"[{name}] Waiting for data: {notifications} notifications, "
+                          f"0 decoded batches, {legacy.discarded_bytes} discarded bytes. "
+                          + ("Check wearable acquisition and notification transmission."
+                             if notifications == 0 else
+                             "Notification bytes do not form valid batches for the selected protocol."),
+                          flush=True)
+                    next_report = now + 5.0
+                if not supports_clock or now < retry_after:
+                    continue
+                age = latest_imu_age(name, now)
+                late = age is not None and age > CLOCK_RESYNC_DELAY_S
+                if not (late and late_on_last_check):
+                    late_on_last_check = late
+                    continue
+
+                print(f"[{name}] Clock resync: newest IMU sample is {age * 1000:.0f} ms old. "
+                      "Pausing notifications for clock reads.", flush=True)
+                # The wearable drains its send queues while telemetry is unsubscribed.
+                # Other devices continue streaming during this wearable's handshake.
+                for uuid, _ in streams:
+                    await client.stop_notify(uuid)
+                new_offset = await measure_clock_offset(name, client)
+                if disconnected.is_set():
+                    break
+                if new_offset is None:
+                    print(f"[{name}] Resuming with the previous timing estimate.", flush=True)
+                session = set_connected(name, True, clock_offset_s=new_offset,
+                                        keep_timing=new_offset is None)
+                legacy = await subscribe(client, streams, session)
+                retry_after = time.monotonic() + CLOCK_RESYNC_COOLDOWN_S
+                late_on_last_check = False
     finally:
         set_connected(name, False)
 
@@ -254,6 +302,10 @@ async def consume_batches(queue):
     while True:
         name, batch, received, host_time, session = await queue.get()
         try:
+            # During a processing stall, catch up to current BLE arrivals.
+            # A delayed radio delivery still keeps its true acquisition time.
+            if not queue.empty() and time.monotonic() - received > MAX_RECEIVER_QUEUE_AGE_S:
+                continue
             # Keep CSV writes and processing off the BLE event loop.
             await asyncio.to_thread(on_batch, name, batch, received, host_time, session)
         finally:
@@ -327,6 +379,12 @@ async def run_ble(stop_event, device_addresses=None):
                     if ((address and device.address.lower() == address.lower()) or
                             (address is None and name_matches)):
                         matches.setdefault(name, device)
+
+            if sessions:
+                next_scan = time.monotonic() + MISSING_DEVICE_RESCAN_S
+                for name in pending:
+                    if name not in matches:
+                        retry_at[name] = next_scan
 
             # Establish one new connection per scan cycle; wait for its BLE
             # subscriptions to start before scanning for another wearable.

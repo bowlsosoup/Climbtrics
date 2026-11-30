@@ -6,7 +6,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from rpi5.held_pose_alignment import HeldPoseAlignment, JOINTS, POSES, rotation, unit
+if __package__:
+    from .held_pose_alignment import HeldPoseAlignment, JOINTS, POSES, rotation, unit
+else:
+    from held_pose_alignment import HeldPoseAlignment, JOINTS, POSES, rotation, unit
 
 
 def multiply(a, b):
@@ -83,6 +86,35 @@ class HeldPoseTest(unittest.TestCase):
         self.now += 1.3
         self.hold("left_forearm", 0)
         self.assertEqual(len(self.guide.limbs["left_forearm"].pairs), 1)
+
+    def test_overlay_reports_the_actual_time_match_for_the_source_pose(self):
+        name = "left_forearm"
+        xyz, q = self.pose(name, 0)
+        ready = dict(clock_ready=True, host_aligned_time=9.98, received_monotonic=10.07,
+                     quaternion=q, device_timestamp_us=9980000)
+        unready = dict(ready, clock_ready=False, host_aligned_time=10., clock_jitter_s=.18)
+        timing = {name: dict(nearest=unready, connected=True, handshake=False, batches_needed=0)}
+        self.guide.update(10., 10.2, self.landmarks, xyz, {name: [unready, ready]}, set())
+        self.assertIn("+20 ms | in window", self.guide.timing_lines(timing)[1])
+
+        self.guide.update(10.01, 10.21, self.landmarks, xyz, {name: [unready]}, set())
+        self.assertIn("+10 ms | clock pending | spread 180 ms", self.guide.timing_lines(timing)[1])
+        self.assertEqual(self.guide.limbs[name].status, "Waiting for synchronized IMU")
+
+        timing[name].update(nearest=ready, handshake=True)
+        self.guide.update(10.40, 10.45, self.landmarks, xyz, {}, set())
+        self.assertIn("+420 ms | outside window | to Pi 90 ms", self.guide.timing_lines(timing)[1])
+        self.assertEqual(self.guide.limbs[name].status, "Waiting for synchronized IMU")
+        self.guide.update(10.40, 10.80, self.landmarks, xyz, {}, set())
+        self.assertIn("pose age 400 ms", self.guide.timing_lines(timing)[0])
+        self.assertEqual(self.guide.limbs[name].status, "Waiting for a fresh camera pose")
+
+        # A completed guide should still draw the diagnostic.
+        for guide in self.guide.limbs.values():
+            guide.saved = True
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        self.guide.draw(frame, 11., timing)
+        self.assertTrue(np.any(frame > 25))
 
     def test_bad_validation_preserves_prior_file(self):
         before = self.path.read_bytes()

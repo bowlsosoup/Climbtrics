@@ -115,6 +115,8 @@ class HeldPoseAlignment:
         self.path = Path(path)
         self.limbs = {name: LimbGuide() for name in limbs}
         self.last_capture = None
+        self.matched_samples = {}
+        self.pose_timing_status = "no pose"
         self.last_observation = -math.inf
         self.camera_locked = False
         try:
@@ -157,13 +159,31 @@ class HeldPoseAlignment:
         self.limbs = {name: LimbGuide() for name in self.limbs}
         self.camera_locked = False
         self.last_capture = None
+        self.matched_samples.clear()
+        self.pose_timing_status = "no pose"
         self.last_observation = -math.inf
 
     def update(self, capture, now, landmarks, xyz, imu, unstable):
         # The MX backend may serve a cached result on successive display frames.
-        fresh = self.last_capture != capture and 0 <= now - capture <= MAX_HOLD_GAP_S
+        repeated = self.last_capture == capture
+        valid_age = 0 <= now - capture <= MAX_HOLD_GAP_S
+        fresh = not repeated and valid_age
+        self.pose_timing_status = ""
+        if landmarks is None or xyz is None:
+            self.pose_timing_status = "no 3D pose"
+        elif not valid_age:
+            self.pose_timing_status = f"pose age {(now - capture) * 1000:.0f} ms"
+        elif repeated:
+            self.pose_timing_status = "repeated pose"
         self.last_capture = capture
+        self.matched_samples.clear()
         for name, guide in self.limbs.items():
+            # The overlay and calibration use the very same time match.
+            candidates = (s for s in imu.get(name, ()) if s.get("clock_ready")
+                          and abs(s["host_aligned_time"] - capture) <= MAX_PAIR_AGE_S)
+            sample = min(candidates, key=lambda s: abs(s["host_aligned_time"] - capture), default=None)
+            if sample is not None:
+                self.matched_samples[name] = sample
             if guide.saved or now < guide.notice_until:
                 continue
             if xyz is None or landmarks is None or len(landmarks) < 33:
@@ -171,6 +191,8 @@ class HeldPoseAlignment:
                 guide.status = "Face camera with torso and limb visible"
                 continue
             if not fresh:
+                if not valid_age:
+                    guide.status = "Waiting for a fresh camera pose"
                 continue
             prox, distal = JOINTS[name]
             joints = (11, 12, 23, 24, prox, distal)
@@ -180,14 +202,11 @@ class HeldPoseAlignment:
                 guide.hold.clear()
                 guide.status = "Keep torso and both limb joints visible and steady"
                 continue
-            candidates = [s for s in imu.get(name, ()) if s.get("clock_ready")
-                          and abs(s["host_aligned_time"] - capture) <= MAX_PAIR_AGE_S]
-            if not candidates:
+            if sample is None:
                 if guide.hold and capture - guide.hold[-1][0] > MAX_HOLD_GAP_S:
                     guide.hold.clear()
                 guide.status = "Waiting for synchronized IMU"
                 continue
-            sample = min(candidates, key=lambda s: abs(s["host_aligned_time"] - capture))
             q = np.asarray(sample.get("quaternion", ()), float)
             axes = body_axes(xyz)
             direction = unit(xyz[distal] - xyz[prox])
@@ -202,6 +221,7 @@ class HeldPoseAlignment:
                 self.limbs[name] = LimbGuide(status="IMU clock restarted; repeat sequence")
                 continue
             if stamp == guide.last_device_time:
+                guide.status = "Waiting for the next IMU sample"
                 continue
             guide.last_device_time = stamp
             side, kind = name.split("_")
@@ -270,7 +290,44 @@ class HeldPoseAlignment:
         guide.status = f"Alignment saved (check error {error:.0f} deg)"
         print(f"[fusion] {name}: {guide.status}")
 
-    def draw(self, frame, now):
+    def timing_lines(self, timing):
+        heading = f"Pose - IMU | limit +/-{MAX_PAIR_AGE_S * 1000:.0f} ms"
+        if self.pose_timing_status:
+            heading += f" | {self.pose_timing_status}"
+        lines = [heading]
+        for name, info in timing.items():
+            label = name.replace("_", " ").title()
+            matched = self.matched_samples.get(name)
+            sample = matched if matched is not None else info["nearest"]
+            if sample is None:
+                status = "no IMU batches" if info["connected"] else "BLE offline"
+                if info["packet_age_s"] is not None:
+                    status = ("" if info["connected"] else "BLE offline | ") + (
+                        f"last IMU packet {info['packet_age_s']:.1f} s ago"
+                    )
+                lines.append(f"{label} | {status}")
+                continue
+            sample_time = sample["host_aligned_time"]
+            delta_ms = (self.last_capture - sample_time) * 1000
+            if not sample["clock_ready"]:
+                needed = info["batches_needed"]
+                detail = (f"need {needed} more batches" if needed else
+                          f"spread {sample['clock_jitter_s'] * 1000:.0f} ms")
+                status = f"clock pending | {detail}"
+            else:
+                status = "in window" if matched is not None else "outside window"
+                if info["handshake"]:
+                    delivery_ms = (sample["received_monotonic"] - sample_time) * 1000
+                    status += f" | to Pi {delivery_ms:.0f} ms"
+                else:
+                    status += " | arrival estimate"
+            if not info["connected"]:
+                status += " | BLE offline"
+            estimate = "" if info["handshake"] else "~"
+            lines.append(f"{label} {estimate}{delta_ms:+.0f} ms | {status}")
+        return lines
+
+    def draw(self, frame, now, timing=None):
         lines = []
         for name, guide in self.limbs.items():
             if guide.saved and now >= guide.notice_until:
@@ -282,9 +339,11 @@ class HeldPoseAlignment:
                 lines.append(f"{label} - {guide.status}")
             else:
                 lines.extend((f"{label} {index+1}/{len(poses)} - {poses[index][0]}", guide.status))
+        if lines and any(not guide.saved for guide in self.limbs.values()):
+            lines.insert(0, "Face camera | Follow one limb at a time")
+        if timing:
+            lines.extend(self.timing_lines(timing))
         if lines:
-            if any(not guide.saved for guide in self.limbs.values()):
-                lines.insert(0, "Face camera | Follow one limb at a time")
             width = frame.shape[1]
             left = min(200, width // 3)
             cv2.rectangle(frame, (left, 0), (width, 22 * len(lines) + 4), (25, 25, 25), -1)
