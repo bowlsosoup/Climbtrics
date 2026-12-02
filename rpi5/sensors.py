@@ -8,6 +8,8 @@ import time
 from collections import deque
 from datetime import datetime
 
+from ble_clock import update_clock_fit
+
 # ================= CONFIGURATION =================
 
 DEVICE_LOCATIONS = {
@@ -21,6 +23,7 @@ DEVICE_LOCATIONS = {
 DEVICE_NAMES = list(DEVICE_LOCATIONS)
 SENSOR_TYPES = {1: "SEMG", 2: "IMU"}
 JITTER_IMU_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-3")
+DEFAULT_BT_DEVICES = (*JITTER_IMU_DEVICES, "climbtrics-imu-5")
 JITTER_MOTION_WINDOW_S = 0.20
 JITTER_ACCEL_COMPARISON_S = 0.10
 
@@ -38,9 +41,11 @@ LOG_FILE = f"wearable_data/climbtrics_{datetime.now():%Y%m%d_%H%M%S}.csv"
 # ================= SHARED SENSOR DATA =================
 
 sensor_lock = threading.Lock()
+imu_changed = threading.Condition(sensor_lock)
 imu_history = {name: deque(maxlen=IMU_BUFFER_MAXLEN) for name in DEVICE_NAMES}
 clock_candidates = {name: deque(maxlen=CLOCK_WINDOW) for name in DEVICE_NAMES}
 handshake_offsets = {name: None for name in DEVICE_NAMES}
+clock_fits = {name: None for name in DEVICE_NAMES}
 csv_lock = threading.Lock()
 
 sensor_history = {
@@ -71,6 +76,8 @@ stats = {
     name: {
         "connected": False,
         "session": 0,
+        "pi_clock_writes": 0,
+        "pi_clock_sent_at": None,
         "streams": {
             kind: create_stream_stats()
             for kind in SENSOR_TYPES
@@ -124,18 +131,75 @@ def close_log():
         _csv_writer = None
 
 
-def set_connected(device_name, connected, *, clock_offset_s=None, keep_timing=False):
+def set_connected(device_name, connected, *, clock_offset_s=None, keep_timing=False,
+                  clock_observation=None, refit=False):
     """Give each new subscription a generation, even if a retry kept the previous clock fit."""
     with sensor_lock:
         device = stats[device_name]
         device["connected"] = connected
+        if not connected:
+            device["pi_clock_writes"] = 0
+            device["pi_clock_sent_at"] = None
         if connected:
             device["session"] += 1
+            if not refit and not keep_timing:
+                for stream in device["streams"].values():
+                    # A reboot resets batch indices even when version 2 keeps
+                    # timestamps advancing on the Pi clock.
+                    stream["last_index"] = None
+                    stream["last_timestamp_us"] = None
             if not keep_timing:
+                previous = clock_fits[device_name] if refit else None
+                clock_fits[device_name] = (update_clock_fit(previous, clock_observation)
+                                           if clock_observation else None)
+                if clock_observation:
+                    clock_offset_s = clock_fits[device_name].offset_s
                 handshake_offsets[device_name] = clock_offset_s
                 clock_candidates[device_name].clear()
                 imu_history[device_name].clear()
+        imu_changed.notify_all()
         return device["session"]
+
+
+def refresh_clock(device_name, session, observation):
+    """Update a live subscription and its buffered samples on the same clock."""
+    with sensor_lock:
+        device = stats[device_name]
+        if not device["connected"] or device["session"] != session:
+            return
+        previous = clock_fits[device_name]
+        if previous is not None and observation.device_s <= previous.observations[-1].device_s:
+            return  # A reconnect or a timestamp reset starts a new clock epoch.
+        fit = update_clock_fit(previous, observation)
+        clock_fits[device_name] = fit
+        handshake_offsets[device_name] = fit.offset_s
+        buffer = imu_history[device_name]
+        for sample in buffer:
+            if not sample["pi_timestamp"]:
+                sample["host_aligned_time"] = fit.host_time(sample["device_timestamp_us"] / 1e6)
+                sample["clock_ready"] = True
+        if not buffer and clock_candidates[device_name]:
+            # The latest raw sample may outlive the pose buffer.
+            sample = sensor_history[device_name]["IMU"][-1]
+            if not sample["pi_timestamp"]:
+                sample["host_aligned_time"] = fit.host_time(sample["device_timestamp_us"] / 1e6)
+                sample["clock_ready"] = True
+        imu_changed.notify_all()
+        return fit
+
+
+def get_clock_fit(device_name):
+    with sensor_lock:
+        return clock_fits[device_name]
+
+
+def record_pi_clock_write(device_name, sent_at):
+    """Record a BLE-acknowledged write for the timing diagnostic."""
+    with sensor_lock:
+        device = stats[device_name]
+        if device["connected"]:
+            device["pi_clock_writes"] = device.get("pi_clock_writes", 0) + 1
+            device["pi_clock_sent_at"] = sent_at
 
 
 # ================= PROCESS SENSOR BATCHES =================
@@ -166,12 +230,13 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
 
         old_index = stream["last_index"]
         old_timestamp = stream["last_timestamp_us"]
+        clock_changed = stream.get("pi_timestamp") != batch.pi_timestamp
 
         # Track missing, duplicate and out-of-order batches
-        if old_timestamp is not None and batch.timestamp_us < old_timestamp:
+        if not clock_changed and old_timestamp is not None and batch.timestamp_us < old_timestamp:
             stream["restarts"] += 1
 
-        elif old_index is not None:
+        elif old_index is not None and not clock_changed:
             gap = (batch.index - old_index) & 0xFFFFFFFF
 
             if gap == 0:
@@ -186,6 +251,7 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
 
         stream["last_index"] = batch.index
         stream["last_timestamp_us"] = batch.timestamp_us
+        stream["pi_timestamp"] = batch.pi_timestamp
         stream["received"] += 1
         stream["samples"] += count
         stream["rate_hz"] = batch.rate_hz
@@ -193,27 +259,32 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
 
         rows = []
 
-        # Estimate mapping: host_monotonic ~= device_time_seconds + offset.
-        # Use the last sample of each IMU batch to estimate its receipt delay.
+        # For uptime packets, keep arrival-based offset candidates as a fallback.
+        # For Pi-clock packets, the same difference measures delivery delay.
         if kind == 2:
             last_dev_s = (batch.timestamp_us + round(
                 (count - 1) * 1_000_000 / batch.rate_hz
             )) / 1_000_000.0
             candidate = received - last_dev_s
             offsets = clock_candidates[device_name]
-            if (offsets and old_timestamp is not None and
+            if clock_changed:
+                offsets.clear()
+                imu_history[device_name].clear()
+            elif (not batch.pi_timestamp and offsets and old_timestamp is not None and
                     batch.timestamp_us < old_timestamp):
                 handshake_offsets[device_name] = None
+                clock_fits[device_name] = None
                 offsets.clear()
                 imu_history[device_name].clear()
             offset = handshake_offsets[device_name]
-            if offset is None and offsets and candidate < min(offsets) - 0.5:
+            fit = clock_fits[device_name]
+            if not batch.pi_timestamp and offset is None and offsets and candidate < min(offsets) - 0.5:
                 # Sudden clock discontinuity (e.g. wearable restarted).
                 offsets.clear()
                 imu_history[device_name].clear()
             offsets.append(candidate)
             jitter = max(offsets) - min(offsets)
-            clock_ready = offset is not None
+            clock_ready = batch.pi_timestamp or offset is not None
             if not clock_ready:
                 # Fallback for devices without a successful two-way exchange.
                 offset = min(offsets)
@@ -226,14 +297,15 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
                 batch.timestamp_us
                 + round(i * 1_000_000 / batch.rate_hz)
             )
+            timestamp_s = timestamp_us / 1e6
 
-            # Approximate acquisition time using arrival time and batch rate
-            sample_time_est = (
-                received - (count - 1 - i) / batch.rate_hz
-            )
+            # Version 2 stamps both IMU and sEMG on the Pi's clock.
+            sample_time_est = (timestamp_s if batch.pi_timestamp
+                               else received - (count - 1 - i) / batch.rate_hz)
 
             item = {
                 "device_timestamp_us": timestamp_us,
+                "pi_timestamp": batch.pi_timestamp,
                 "received_monotonic": received,
                 "sample_monotonic_est": sample_time_est,
                 "batch_index": batch.index,
@@ -255,7 +327,10 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
                 item["values"] = tuple(sample)
 
                 fields[1:] = sample
-                item["host_aligned_time"] = timestamp_us / 1_000_000.0 + offset
+                if batch.pi_timestamp:
+                    item["host_aligned_time"] = timestamp_s
+                else:
+                    item["host_aligned_time"] = fit.host_time(timestamp_s) if fit else timestamp_s + offset
                 item["clock_ready"] = clock_ready
                 item["clock_jitter_s"] = jitter
                 imu_history[device_name].append(item)
@@ -269,11 +344,14 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
                 batch.index,
                 i,
                 timestamp_us,
-                timestamp_us / 1_000_000,
+                timestamp_s,
                 host_time,
                 batch.rate_hz,
                 *fields,
             ])
+
+        if kind == 2:
+            imu_changed.notify_all()
 
     with csv_lock:
         if _csv_writer is not None:
@@ -355,12 +433,54 @@ def get_imu_frame_data(frame_time, pose_time, before_s, after_s, timing_limbs=()
                     buffer, key=lambda s: abs(s["host_aligned_time"] - pose_time), default=None
                 )
                 offsets = clock_candidates[name]
-                received = stats[name]["streams"][2]["last_received"] if offsets else None
-                timing[limb] = dict(nearest=nearest, connected=stats[name]["connected"],
-                                    handshake=handshake_offsets[name] is not None,
+                stream = stats[name]["streams"][2]
+                received = stream["last_received"] if offsets else None
+                timing[limb] = dict(nearest=dict(nearest) if nearest is not None else None,
+                                    connected=stats[name]["connected"],
+                                    pi_clock_writes=stats[name].get("pi_clock_writes", 0),
+                                    pi_clock_sent_at=stats[name].get("pi_clock_sent_at"),
+                                    handshake=handshake_offsets[name] is not None or
+                                    bool(offsets and stream.get("pi_timestamp")),
+                                    pi_timestamp=bool(offsets and stream.get("pi_timestamp")),
+                                    clock_fit=clock_fits[name] if stats[name]["connected"] else None,
                                     packet_age_s=None if received is None else max(0., frame_time - received),
                                     batches_needed=max(0, CLOCK_MIN_BATCHES - len(offsets)))
     return result, timing
+
+
+def closest_imu_sample(samples, pose_time, max_delta_s):
+    return min((sample for sample in samples if sample.get("clock_ready")
+                and abs(sample["host_aligned_time"] - pose_time) <= max_delta_s),
+               key=lambda sample: abs(sample["host_aligned_time"] - pose_time),
+               default=None)
+
+
+def wait_for_imu_samples(limbs, pose_time, *, deadline, max_delta_s, target_delta_s):
+    """Give the named limbs one shared deadline for a near-time IMU sample."""
+    devices = {limb: name for name, limb in DEVICE_LOCATIONS.items() if limb in limbs}
+    with imu_changed:
+        while True:
+            matches = {}
+            waiting = False
+            for limb, name in devices.items():
+                if not stats[name]["connected"]:
+                    continue
+                samples = imu_history[name]
+                best = closest_imu_sample(samples, pose_time, max_delta_s)
+                if best is not None:
+                    matches[limb] = dict(best)
+                # Once the stream reaches the pose, later samples cannot
+                # improve the closest match on a normally advancing clock.
+                reached_pose = any(sample.get("clock_ready")
+                                   and sample["host_aligned_time"] >= pose_time
+                                   for sample in reversed(samples))
+                near = best is not None and abs(best["host_aligned_time"] - pose_time) <= target_delta_s
+                waiting |= not (near or reached_pose)
+
+            remaining = deadline - time.monotonic()
+            if not waiting or remaining <= 0:
+                return matches
+            imu_changed.wait(remaining)
 
 
 def imu_motion_detected(imu_samples, frame_time, threshold_m_s2, *, device=None):

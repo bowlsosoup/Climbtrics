@@ -1,11 +1,13 @@
 """Guide wearable alignment and correct unreliable camera limb points."""
 
 from collections import deque
+import time
 
 import numpy as np
 
 from pose_cpu import LIMB_JOINTS
-from held_pose_alignment import HeldPoseAlignment, MAX_PAIR_AGE_S, rotation, unit
+from held_pose_alignment import HeldPoseAlignment, MAX_PAIR_AGE_S, degrees_between, rotation, unit
+from sensors import closest_imu_sample, wait_for_imu_samples
 
 ENTER_FRAMES = 2
 EXIT_FRAMES = 2
@@ -15,6 +17,10 @@ OCCLUSION_PROX_THRESHOLD_LEG = 0.8
 OCCLUSION_DIST_THRESHOLD_LEG = 0.2
 VISIBLE_CONFIDENCE = 0.65
 MAX_UPPER_SEGMENT_AGE_S = 1.25
+FUSION_MAX_ANGLE_DEG = 10.0
+FUSION_MAX_IMU_SKEW_S = 0.020
+FUSION_TARGET_IMU_SKEW_S = 0.005
+FUSION_MAX_WAIT_S = 0.150
 
 
 # Shoulder/hip, elbow/knee, wrist/ankle, then the points attached to that tip.
@@ -89,37 +95,38 @@ class LimbFusion:
                     history["attached"][index] = offset
         return history
 
-    def apply_imu_correction(self, name, reason, points, pixels, visible, torso_px, pose_time, history):
-        guide = self.guide.limbs[name]
-        sample = self.guide.matched_samples.get(name)
-        if not guide.saved or guide.fit is None or sample is None or not history["lengths"]:
+    def apply_imu_correction(self, name, reason, points, pixels, torso_px, correction, sample):
+        origin, camera_direction, image_direction, history = correction
+        if sample is None:
             return
+        guide = self.guide.limbs[name]
         direction = aligned_direction(guide.fit, sample)
         if direction is None:
             return
 
-        anchor, proximal, distal, _ = LIMBS[name]
-        origin = pixels[proximal]
-        if not visible[proximal]:
-            upper = history["upper"]
-            if not visible[anchor] or upper is None or not 0 <= pose_time - upper[0] <= MAX_UPPER_SEGMENT_AGE_S:
-                return
-            origin = pixels[anchor] + torso_px * upper[1]
-            points[proximal] = tuple(int(v) for v in np.rint(origin))
-            self.last_metadata[proximal]["source"] = "predicted_proximal"
-
-        # Use long visible observations as the image-plane limb length.
-        # Keep the XY projection's magnitude so depth motion foreshortens it.
+        _, proximal, distal, _ = LIMBS[name]
         length = float(np.percentile(history["lengths"], 85)) * torso_px
         tip = origin + length * direction[:2]
-        points[distal] = tuple(int(v) for v in np.rint(tip))
+        drawn_origin = np.rint(origin)
+        drawn_tip = np.rint(tip)
+        drawn_direction = unit(drawn_tip - drawn_origin)
+        # A small spatial angle can still swing a foreshortened limb in the image.
+        if (degrees_between(camera_direction, direction) > FUSION_MAX_ANGLE_DEG
+                or drawn_direction is None
+                or degrees_between(image_direction, drawn_direction) > FUSION_MAX_ANGLE_DEG):
+            return
+
+        if not np.array_equal(drawn_origin, pixels[proximal]):
+            points[proximal] = tuple(int(v) for v in drawn_origin)
+            self.last_metadata[proximal]["source"] = "predicted_proximal"
+        points[distal] = tuple(int(v) for v in drawn_tip)
         self.last_metadata[distal].update(source="imu", limb=name, reason=reason)
         for index, offset in history["attached"].items():
             points[index] = tuple(int(v) for v in np.rint(tip + torso_px * offset))
             self.last_metadata[index]["source"] = "imu_attached"
 
     def fuse(self, camera_points, landmarks, world_landmarks, imu_samples,
-             capture_time, image_size, *, unstable_joints=None, pose_time=None):
+             capture_time, image_size, *, unstable_joints=None, pose_time=None, wait_for_imu=False):
         points = list(camera_points) if camera_points is not None else None
         pose_time = capture_time if pose_time is None else pose_time
         unstable = set() if unstable_joints is None else set(unstable_joints)
@@ -181,7 +188,8 @@ class LimbFusion:
             return points
         torso_px = float(np.mean(torso_lengths))
 
-        for name in self.guide.limbs:
+        corrections = {}
+        for name, guide in self.guide.limbs.items():
             if name not in LIMBS:
                 continue
             history = self.update_geometry(name, pixels, visible, torso_px, pose_time)
@@ -193,8 +201,36 @@ class LimbFusion:
                 reason = "occlusion"
             else:
                 continue
-            self.apply_imu_correction(name, reason, points, pixels, visible, torso_px,
-                                      pose_time, history)
+            if not guide.saved or guide.fit is None or not history["lengths"] or xyz is None:
+                continue
+            anchor, proximal, distal, _ = LIMBS[name]
+            camera_direction = unit(xyz[distal] - xyz[proximal])
+            image_direction = unit(pixels[distal] - pixels[proximal])
+            if camera_direction is None or image_direction is None:
+                continue
+            origin = pixels[proximal]
+            if not visible[proximal]:
+                upper = history["upper"]
+                if (not visible[anchor] or upper is None
+                        or not 0 <= pose_time - upper[0] <= MAX_UPPER_SEGMENT_AGE_S):
+                    continue
+                origin = pixels[anchor] + torso_px * upper[1]
+            corrections[name] = (reason, (origin, camera_direction, image_direction, history))
+
+        if not corrections:
+            return points
+
+        if wait_for_imu:
+            deadline = min(time.monotonic() + FUSION_MAX_WAIT_S, pose_time + MAX_PAIR_AGE_S)
+            matches = wait_for_imu_samples(corrections, pose_time, deadline=deadline,
+                                           max_delta_s=FUSION_MAX_IMU_SKEW_S,
+                                           target_delta_s=FUSION_TARGET_IMU_SKEW_S)
+        else:
+            matches = {name: closest_imu_sample((imu_samples or {}).get(name, ()),
+                                                pose_time, FUSION_MAX_IMU_SKEW_S)
+                       for name in corrections}
+        for name, (reason, correction) in corrections.items():
+            self.apply_imu_correction(name, reason, points, pixels, torso_px, correction, matches.get(name))
 
         return points
 
@@ -220,8 +256,9 @@ def fusion_metadata():
 
 def fuse_pose(camera_points, camera_landmarks, sensor_snapshot, frame_time,
               *, world_landmarks=None, image_size=None, imu_samples=None,
-              unstable_joints=None, pose_time=None):
+              unstable_joints=None, pose_time=None, wait_for_imu=False):
     """Drop-in replacement; old four-argument calls are camera-only safe."""
     return _default_engine.fuse(camera_points, camera_landmarks, world_landmarks,
                                 imu_samples, frame_time, image_size,
-                                unstable_joints=unstable_joints, pose_time=pose_time)
+                                unstable_joints=unstable_joints, pose_time=pose_time,
+                                wait_for_imu=wait_for_imu)

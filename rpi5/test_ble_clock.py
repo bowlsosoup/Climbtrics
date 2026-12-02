@@ -31,21 +31,43 @@ class ClockHandshakeTest(unittest.IsolatedAsyncioTestCase):
         client.read_gatt_char = AsyncMock(side_effect=read)
         with patch.object(bluetooth, "time") as clock:
             clock.monotonic.side_effect = lambda: pi_time
-            offset = await bluetooth.measure_clock_offset("test", client)
-        self.assertAlmostEqual(offset, true_offset)
+            observation = await bluetooth.measure_clock("test", client, bluetooth.CLOCK_UUID)
+        self.assertAlmostEqual(observation.offset_s, true_offset)
         self.assertEqual(client.read_gatt_char.await_count, bluetooth.CLOCK_PROBES)
 
     async def test_old_firmware_and_unusable_replies(self):
         client = Mock()
         client.read_gatt_char = AsyncMock()
         client.services.get_characteristic.return_value = None
-        self.assertIsNone(await bluetooth.measure_clock_offset("test", client))
+        self.assertIsNone(await bluetooth.measure_clock("test", client,
+                                                       bluetooth.clock_characteristic(client)))
         client.read_gatt_char.assert_not_awaited()
 
         client.services.get_characteristic.return_value = object()
         stale = bluetooth.CLOCK_REPLY.pack(42)
         client.read_gatt_char.side_effect = [TimeoutError(), b"", stale, stale, stale, stale]
-        self.assertIsNone(await bluetooth.measure_clock_offset("test", client))
+        self.assertIsNone(await bluetooth.measure_clock("test", client, bluetooth.CLOCK_UUID))
+
+    async def test_extended_read_excludes_wearable_callback_time(self):
+        now = 100.
+
+        async def read(uuid, *, use_cached):
+            nonlocal now
+            self.assertEqual(uuid, bluetooth.CLOCK_TIMESYNC_UUID)
+            self.assertFalse(use_cached)
+            stamps = [round((now - 87. + delay) * 1e6) for delay in (.002, .122)]
+            now += .124
+            return bluetooth.CLOCK_TIMESYNC_REPLY.pack(*stamps)
+
+        client = Mock()
+        client.read_gatt_char = AsyncMock(side_effect=read)
+        with patch.object(bluetooth, "time") as clock:
+            clock.monotonic.side_effect = lambda: now
+            observation = await bluetooth.measure_clock("test", client,
+                                                        bluetooth.clock_characteristic(client))
+        self.assertEqual(observation.protocol, "extended")
+        self.assertAlmostEqual(observation.offset_s, 87.)
+        self.assertAlmostEqual(observation.uncertainty_s, .002)
 
 
 class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
@@ -75,13 +97,17 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
         with (patch.object(bluetooth, "BleakClient", return_value=connection) as connect,
               patch.object(bluetooth, "CLOCK_RESYNC_CHECK_S", .005),
               patch.object(bluetooth, "latest_imu_age", side_effect=age),
-              patch.object(bluetooth, "measure_clock_offset", new_callable=AsyncMock) as measure,
+              patch.object(bluetooth, "measure_clock", new_callable=AsyncMock) as measure,
               patch.object(bluetooth, "set_connected", side_effect=[1, 2, None]) as install):
-            def clock_read(device, peer):
+            startup = bluetooth.ClockObservation(13., 87., .002, 100., 6, .004, "legacy")
+            new_probe = (bluetooth.ClockObservation(14., new_offset, .002, 101., 6, .004, "legacy")
+                         if new_offset is not None else None)
+
+            def clock_read(device, peer, uuid):
                 if measure.await_count == 1:
-                    return 87.
+                    return startup
                 self.assertEqual(len(checks), 5)
-                return new_offset
+                return new_probe
 
             measure.side_effect = clock_read
             task = asyncio.create_task(bluetooth.receive_device(name, Mock(), queue))
@@ -97,8 +123,8 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(.03)
                 self.assertEqual(len(checks), 5)
                 self.assertEqual(measure.await_count, 2)
-                install.assert_called_with(name, True, clock_offset_s=new_offset,
-                                           keep_timing=new_offset is None)
+                install.assert_called_with(name, True, clock_observation=new_probe,
+                                           keep_timing=new_probe is None, refit=True)
                 # A callback still pending on the old subscription keeps its
                 # original clock generation even after notifications resume.
                 payload = bluetooth.SAMPLE_FORMATS[2].pack(1, 0, 0, 0, 0, 0, 0)
@@ -135,6 +161,60 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_confirmed_stream_handles_joined_and_fragmented_batches(self):
         await self.exercise_stream(compact=False, confirmed=True, new_offset=87.6)
+
+    async def test_pi_clock_is_sent_before_telemetry_subscription(self):
+        name = "climbtrics-imu-1"
+        probe = bluetooth.ClockObservation(13., 87., .002, 100., 6, .004, "extended")
+        client = Mock()
+        client.services.get_characteristic.return_value = object()
+        client.write_gatt_char = AsyncMock()
+        connection = AsyncMock()
+        connection.__aenter__.return_value = client
+        with (patch.object(bluetooth, "BleakClient", return_value=connection) as connect,
+              patch.object(bluetooth, "measure_clock", new_callable=AsyncMock, return_value=probe)):
+            async def subscribe(uuid, callback):
+                client.write_gatt_char.assert_awaited_once_with(
+                    bluetooth.CLOCK_TIMESYNC_UUID,
+                    bluetooth.CLOCK_TIMESYNC_WRITE.pack(13_000_000, 100_000_000, 0),
+                    response=True,
+                )
+                connect.call_args.kwargs["disconnected_callback"](client)
+
+            client.start_notify = AsyncMock(side_effect=subscribe)
+            await bluetooth.receive_device(name, Mock(), asyncio.Queue())
+            client.start_notify.assert_awaited_once()
+
+    async def test_periodic_refresh_does_not_pause_notifications(self):
+        name = "climbtrics-imu-1"
+        probe = bluetooth.ClockObservation(80., 87., .002, 167., 6, .004, "extended")
+        fit = sensors.update_clock_fit(None, probe)
+        client = Mock()
+        client.services.get_characteristic.return_value = object()
+        client.start_notify = AsyncMock()
+        client.stop_notify = AsyncMock()
+        connection = AsyncMock()
+        connection.__aenter__.return_value = client
+        with (patch.object(bluetooth, "BleakClient", return_value=connection) as connect,
+              patch.object(bluetooth, "CLOCK_RESYNC_CHECK_S", .001),
+              patch.object(bluetooth, "CLOCK_REFRESH_S", .001),
+              patch.object(bluetooth, "latest_imu_age", return_value=.03),
+              patch.object(bluetooth, "measure_clock", new_callable=AsyncMock,
+                           side_effect=[None, probe]),
+              patch.object(bluetooth, "set_connected", return_value=7),
+              patch.object(bluetooth, "refresh_clock", return_value=fit) as refresh):
+            async def write(uuid, payload, *, response):
+                self.assertEqual(uuid, bluetooth.CLOCK_TIMESYNC_UUID)
+                self.assertTrue(response)
+                self.assertEqual(bluetooth.CLOCK_TIMESYNC_WRITE.unpack(payload),
+                                 (80_000_000, 167_000_000, 0))
+                connect.call_args.kwargs["disconnected_callback"](client)
+
+            client.write_gatt_char = AsyncMock(side_effect=write)
+            await asyncio.wait_for(bluetooth.receive_device(name, Mock(), asyncio.Queue()), 1)
+            refresh.assert_called_once_with(name, 7, probe)
+            client.write_gatt_char.assert_awaited_once()
+            client.start_notify.assert_awaited_once()
+            client.stop_notify.assert_not_awaited()
 
     async def test_receiver_recovers_after_worker_stall(self):
         queue = asyncio.Queue()
@@ -199,6 +279,7 @@ class ImuFrameTimingTest(unittest.TestCase):
             (sensors.clock_candidates, deque()),
             (sensors.sensor_history, {"IMU": deque()}),
             (sensors.handshake_offsets, None),
+            (sensors.clock_fits, None),
         ):
             self.enterContext(patch.dict(mapping, {self.name: value}))
 
@@ -206,6 +287,57 @@ class ImuFrameTimingTest(unittest.TestCase):
         sample = (1., 0., 0., 0., 0., 0., 9.8)
         batch = bluetooth.Batch(2, device_us, index, 100, [sample] * 5)
         sensors.on_batch(self.name, batch, arrival, 0., session)
+
+    def test_pi_timestamps_survive_refits_and_batches_restart_on_reconnect(self):
+        probe = bluetooth.ClockObservation(150., 90., .002, 240., 6, .004, "extended")
+        session = sensors.set_connected(self.name, True, clock_observation=probe)
+        self.send(20, 150_000_000, 240.06, session)
+
+        def send_pi_batch(index, host_us, current_session):
+            sample = bluetooth.SAMPLE_FORMATS[2].pack(1, 0, 0, 0, 0, 0, 0)
+            payload = bluetooth.BATCH_HEADER.pack(host_us, index, 1, 100) + sample
+            frame = bluetooth.FRAME_HEADER.pack(b"CLMB", 2, 2, len(payload)) + payload
+            batch, = bluetooth.FrameDecoder().feed(frame)
+            self.assertTrue(batch.pi_timestamp)
+            sensors.on_batch(self.name, batch, host_us / 1e6 + .05, 0., current_session)
+
+        send_pi_batch(21, 240_050_000, session)
+        self.assertEqual(len(sensors.imu_history[self.name]), 1)
+        later_probe = bluetooth.ClockObservation(210., 90.002, .002, 300.002, 6, .004, "extended")
+        sensors.refresh_clock(self.name, session, later_probe)
+        _, timing = sensors.get_imu_frame_data(240.1, 240.05, .2, .1, (self.limb,))
+        self.assertTrue(timing[self.limb]["pi_timestamp"])
+        self.assertTrue(timing[self.limb]["nearest"]["clock_ready"])
+        self.assertEqual(timing[self.limb]["nearest"]["host_aligned_time"], 240.05)
+        self.assertEqual(timing[self.limb]["nearest"]["sample_monotonic_est"], 240.05)
+        session = sensors.set_connected(self.name, True, clock_observation=later_probe)
+        send_pi_batch(0, 300_050_000, session)
+        self.assertEqual(sensors.imu_history[self.name][-1]["host_aligned_time"], 300.05)
+
+    def test_periodic_drift_fit_retimes_buffers_and_resets_on_reconnect(self):
+        def observation(device_s):
+            offset = 90 + device_s * 50e-6
+            return bluetooth.ClockObservation(device_s, offset, .002, device_s + offset,
+                                              6, .004, "extended")
+
+        session = sensors.set_connected(self.name, True, clock_observation=observation(10.))
+        for stamp in (70., 130.):
+            sensors.refresh_clock(self.name, session, observation(stamp))
+        self.send(0, 190_000_000, 280.08, session)
+        self.assertEqual(sensors.clock_fits[self.name].rate_error, 0.)
+        sensors.refresh_clock(self.name, session, observation(190.))
+        fit = sensors.clock_fits[self.name]
+        self.assertAlmostEqual(fit.rate_error * 1e6, 50.)
+        sample = sensors.imu_history[self.name][0]
+        self.assertAlmostEqual(sample["host_aligned_time"], 280.0095)
+        self.send(1, 191_000_000, 281.08, session)
+        sample = sensors.imu_history[self.name][-5]
+        self.assertAlmostEqual(sample["host_aligned_time"], 281.00955)
+        new_session = sensors.set_connected(self.name, True, clock_observation=observation(3.))
+        self.assertNotEqual(new_session, session)
+        sensors.refresh_clock(self.name, session, observation(250.))
+        self.assertEqual(sensors.clock_fits[self.name].observations, (observation(3.),))
+        self.assertEqual(sensors.clock_fits[self.name].rate_error, 0.)
 
     def test_late_batch_still_matches_its_original_camera_frame(self):
         session = sensors.set_connected(self.name, True, clock_offset_s=90.)

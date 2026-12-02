@@ -9,18 +9,24 @@ from dataclasses import dataclass
 from bleak import BleakClient, BleakScanner
 from bleak.exc import BleakError
 
-from sensors import DEVICE_LOCATIONS, close_log, latest_imu_age, on_batch, open_log, set_connected
+from ble_clock import ClockObservation
+from sensors import (DEVICE_LOCATIONS, close_log, latest_imu_age, on_batch,
+                     get_clock_fit, open_log, record_pi_clock_write, refresh_clock, set_connected)
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 SEMG_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 IMU_UUID = "6e400004-b5a3-f393-e0a9-e50e24dcca9e"
 CLOCK_UUID = "6e400005-b5a3-f393-e0a9-e50e24dcca9e"
 LIVE_UUID = "6e400006-b5a3-f393-e0a9-e50e24dcca9e"
+CLOCK_TIMESYNC_UUID = "6e400007-b5a3-f393-e0a9-e50e24dcca9e"
 CLOCK_REPLY = struct.Struct("<q")  # esp_timer_get_time(), microseconds since boot
+CLOCK_TIMESYNC_REPLY = struct.Struct("<qq")  # Read callback entry and reply preparation
+CLOCK_TIMESYNC_WRITE = struct.Struct("<qqi")  # wearable us, Pi monotonic us, rate correction ppb
 CLOCK_PROBES = 6
 CLOCK_MIN_REPLIES = 3
 CLOCK_PROBE_TIMEOUT_S = 0.25
 CLOCK_MAX_UNCERTAINTY_S = 0.050
+CLOCK_REFRESH_S = 60.0
 CLOCK_RESYNC_DELAY_S = 0.500  # Age of the latest IMU sample on the Pi clock
 CLOCK_RESYNC_CHECK_S = 0.25   # Require two consecutive checks above the limit
 CLOCK_RESYNC_COOLDOWN_S = 5.0
@@ -45,10 +51,11 @@ class Batch:
     index: int
     rate_hz: int
     samples: list
+    pi_timestamp: bool = False
 
 
 class FrameDecoder:
-    """Reassemble split/joined legacy BLE notifications into complete CLMB batches."""
+    """Reassemble the BLE stream into complete CLMB batches."""
 
     def __init__(self):
         self.buffer = bytearray()
@@ -76,7 +83,7 @@ class FrameDecoder:
             _, version, kind, payload_size = FRAME_HEADER.unpack_from(self.buffer)
             sample_format = SAMPLE_FORMATS.get(kind)
 
-            if (version != 1 or sample_format is None or
+            if (version not in (1, 2) or sample_format is None or
                     not BATCH_HEADER.size < payload_size <=
                     BATCH_HEADER.size + MAX_SAMPLES * sample_format.size):
                 self.discarded_bytes += 1
@@ -112,7 +119,7 @@ class FrameDecoder:
             ]
 
             batches.append(
-                Batch(kind, timestamp_us, index, rate_hz, samples)
+                Batch(kind, timestamp_us, index, rate_hz, samples, pi_timestamp=version == 2)
             )
 
             del self.buffer[:frame_size]
@@ -137,12 +144,21 @@ def decode_notification(kind, data):
     return Batch(kind, timestamp, index, SAMPLE_RATES[kind], samples)
 
 
-async def measure_clock_offset(name, client):
+def clock_characteristic(client):
+    for uuid in (CLOCK_TIMESYNC_UUID, CLOCK_UUID):
+        if client.services.get_characteristic(uuid) is not None:
+            return uuid
+    return None
+
+
+async def measure_clock(name, client, uuid):
     """Bound Pi monotonic time minus wearable time using fresh GATT reads."""
-    if client.services.get_characteristic(CLOCK_UUID) is None:
+    if uuid is None:
         print(f"[{name}] Clock sync unavailable on wearable.", flush=True)
         return None
 
+    extended = uuid == CLOCK_TIMESYNC_UUID
+    reply_format = CLOCK_TIMESYNC_REPLY if extended else CLOCK_REPLY
     lower, upper = -math.inf, math.inf
     replies = 0
     best_rtt = math.inf
@@ -151,24 +167,24 @@ async def measure_clock_offset(name, client):
         sent = time.monotonic()
         try:
             data = await asyncio.wait_for(
-                client.read_gatt_char(CLOCK_UUID, use_cached=False), CLOCK_PROBE_TIMEOUT_S
+                client.read_gatt_char(uuid, use_cached=False), CLOCK_PROBE_TIMEOUT_S
             )
         except (asyncio.TimeoutError, BleakError, OSError):
             if not client.is_connected:
                 break
             continue
         received = time.monotonic()
-        if len(data) != CLOCK_REPLY.size:
+        if len(data) != reply_format.size:
             continue
-        device_us, = CLOCK_REPLY.unpack(data)
-        if device_us <= previous_us:
+        stamps = reply_format.unpack(data)
+        request_us, reply_us = stamps[0], stamps[-1]
+        if request_us <= previous_us or reply_us < request_us:
             continue
-        previous_us = device_us
-        device_s = device_us / 1_000_000
-        # The on-read timestamp was taken between send and receipt. Intersect
-        # these intervals so a slow or asymmetric exchange cannot widen the fit.
-        lower = max(lower, sent - device_s)
-        upper = min(upper, received - device_s)
+        previous_us = request_us
+        # A request cannot reach the wearable before the Pi sends it. The
+        # response cannot reach the Pi before the wearable prepares it.
+        lower = max(lower, sent - request_us / 1e6)
+        upper = min(upper, received - reply_us / 1e6)
         best_rtt = min(best_rtt, received - sent)
         replies += 1
 
@@ -177,9 +193,38 @@ async def measure_clock_offset(name, client):
         print(f"[{name}] Clock sync ready ({replies}/{CLOCK_PROBES} reads, "
               f"best RTT {best_rtt * 1000:.1f} ms, offset uncertainty "
               f"+/-{uncertainty * 1000:.1f} ms).", flush=True)
-        return (lower + upper) / 2
+        return ClockObservation(request_us / 1e6, (lower + upper) / 2, uncertainty,
+                                received, replies, best_rtt, "extended" if extended else "legacy")
     print(f"[{name}] Clock sync inconclusive ({replies}/{CLOCK_PROBES} reads).", flush=True)
     return None
+
+
+async def send_pi_clock(name, client, uuid, fit):
+    """Give the wearable an anchor on Pi monotonic time and the measured rate."""
+    if fit is None:
+        return False
+    if uuid != CLOCK_TIMESYNC_UUID:
+        return True
+    anchor = fit.observations[-1].device_s
+    payload = CLOCK_TIMESYNC_WRITE.pack(round(anchor * 1e6),
+                                       round(fit.host_time(anchor) * 1e6),
+                                       round(fit.rate_error * 1e9))
+    try:
+        await asyncio.wait_for(client.write_gatt_char(uuid, payload, response=True),
+                               CLOCK_PROBE_TIMEOUT_S)
+    except (asyncio.TimeoutError, BleakError, OSError) as exc:
+        print(f"[{name}] Could not write Pi clock to wearable: {exc}", flush=True)
+        return False
+    else:
+        record_pi_clock_write(name, time.monotonic())
+        print(f"[{name}] Pi clock sent to wearable ({fit.rate_error * 1e6:+.1f} ppm).",
+              flush=True)
+        return True
+
+
+def next_clock_refresh(clock_ready):
+    retry_s = min(CLOCK_REFRESH_S, CLOCK_RESYNC_COOLDOWN_S)
+    return time.monotonic() + (CLOCK_REFRESH_S if clock_ready else retry_s)
 
 
 async def receive_device(name, device, queue, connected_event=None):
@@ -230,10 +275,14 @@ async def receive_device(name, device, queue, connected_event=None):
 
     try:
         async with BleakClient(device, disconnected_callback=lambda _: disconnected.set()) as client:
-            offset = await measure_clock_offset(name, client)
-            if offset is None:
+            clock_uuid = clock_characteristic(client)
+            observation = await measure_clock(name, client, clock_uuid)
+            if observation is None:
                 print(f"[{name}] Using packet arrival timing.", flush=True)
-            session = set_connected(name, True, clock_offset_s=offset)
+            session = set_connected(name, True, clock_observation=observation)
+            clock_ready = observation is not None
+            if observation is not None and clock_uuid == CLOCK_TIMESYNC_UUID:
+                clock_ready = await send_pi_clock(name, client, clock_uuid, get_clock_fit(name))
             if client.services.get_characteristic(LIVE_UUID) is not None:
                 protocol = "confirmed CLMB"
                 streams = ((LIVE_UUID, None),)
@@ -250,9 +299,9 @@ async def receive_device(name, device, queue, connected_event=None):
                 connected_event.set()
             print(f"[{name}/{DEVICE_LOCATIONS[name]}] BLE connected to {device.address} "
                   f"({protocol} protocol)", flush=True)
-            supports_clock = client.services.get_characteristic(CLOCK_UUID) is not None
-            check_interval = CLOCK_RESYNC_CHECK_S if supports_clock else 5.0
+            check_interval = CLOCK_RESYNC_CHECK_S if clock_uuid else 5.0
             next_report = time.monotonic() + 5.0
+            next_refresh = next_clock_refresh(clock_ready)
             retry_after = 0.0
             late_on_last_check = False
             while not disconnected.is_set():
@@ -270,12 +319,19 @@ async def receive_device(name, device, queue, connected_event=None):
                              "Notification bytes do not form valid batches for the selected protocol."),
                           flush=True)
                     next_report = now + 5.0
-                if not supports_clock or now < retry_after:
+                if not clock_uuid or now < retry_after:
                     continue
                 age = latest_imu_age(name, now)
                 late = age is not None and age > CLOCK_RESYNC_DELAY_S
                 if not (late and late_on_last_check):
                     late_on_last_check = late
+                    if not late and now >= next_refresh:
+                        observation = await measure_clock(name, client, clock_uuid)
+                        clock_ready = False
+                        if observation is not None and not disconnected.is_set():
+                            fit = refresh_clock(name, session, observation)
+                            clock_ready = await send_pi_clock(name, client, clock_uuid, fit)
+                        next_refresh = next_clock_refresh(clock_ready)
                     continue
 
                 print(f"[{name}] Clock resync: newest IMU sample is {age * 1000:.0f} ms old. "
@@ -284,15 +340,19 @@ async def receive_device(name, device, queue, connected_event=None):
                 # Other devices continue streaming during this wearable's handshake.
                 for uuid, _ in streams:
                     await client.stop_notify(uuid)
-                new_offset = await measure_clock_offset(name, client)
+                observation = await measure_clock(name, client, clock_uuid)
                 if disconnected.is_set():
                     break
-                if new_offset is None:
+                if observation is None:
                     print(f"[{name}] Resuming with the previous timing estimate.", flush=True)
-                session = set_connected(name, True, clock_offset_s=new_offset,
-                                        keep_timing=new_offset is None)
+                session = set_connected(name, True, clock_observation=observation,
+                                        keep_timing=observation is None, refit=True)
+                clock_ready = observation is not None
+                if observation is not None and clock_uuid == CLOCK_TIMESYNC_UUID:
+                    clock_ready = await send_pi_clock(name, client, clock_uuid, get_clock_fit(name))
                 legacy = await subscribe(client, streams, session)
                 retry_after = time.monotonic() + CLOCK_RESYNC_COOLDOWN_S
+                next_refresh = next_clock_refresh(clock_ready)
                 late_on_last_check = False
     finally:
         set_connected(name, False)

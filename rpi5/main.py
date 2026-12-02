@@ -1,7 +1,6 @@
 import threading
 import time
 import cv2
-import os
 import re
 import subprocess
 
@@ -9,6 +8,7 @@ from pantilt import PanTilt, PAN_MIN, PAN_MAX, TILT_CENTER_US
 #from bluetooth import run_ble
 from bluetooth import run_bluetooth
 from sensors import (
+    DEFAULT_BT_DEVICES,
     DEVICE_LOCATIONS,
     DEVICE_NAMES,
     JITTER_IMU_DEVICES,
@@ -17,23 +17,8 @@ from sensors import (
     imu_motion_detected,
     get_emg_rms
 )
-# from pose import (
-#     create_pose_landmarker,
-#     detect_pose,
-#     landmarks_to_points,
-#     draw_pose,
-#     track_point
-# )
-
-# from pose import landmarks_to_points, draw_pose, track_point
-# from pose_mx import create_pose_landmarker, detect_pose
-
 from pose_cpu import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
-
-if os.environ.get("POSE_BACKEND", "mx") == "cpu":
-    from pose_cpu import create_pose_landmarker, detect_pose              # pure MediaPipe on CPU
-else:
-    from pose_mx import create_pose_landmarker, detect_pose   # chip backend
+from pose_runtime import LatestPoseCamera, create_pose_landmarker, timed_pose
 
 from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector, draw_conditions
 from fusion import fuse_pose, enable_fusion, fusion_metadata, save_fusion_calibration
@@ -70,7 +55,7 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # ============================================================
 # None discovers by advertised name (imu-N or wearable-N). Set a BLE address
 # here to select a specific device; Classic Bluetooth addresses may differ.
-BT_DEVICES = dict.fromkeys((*JITTER_IMU_DEVICES, "climbtrics-imu-5"))
+BT_DEVICES = dict.fromkeys(DEFAULT_BT_DEVICES)
 BT_DEVICES.update({device: None for device, limb in DEVICE_LOCATIONS.items() if limb in ACTIVE_LIMBS})
 
 def to_error(nx, ny):
@@ -115,11 +100,7 @@ def run():
     recorder = AssistVideoRecorder() if RECORD_ASSIST_VIDEO else None
 
     try:
-        cap = cv2.VideoCapture(0)
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-        if not cap.isOpened():
-            raise RuntimeError("Could not open webcam")
+        cap = LatestPoseCamera()
 
         landmarker = create_pose_landmarker()
         bt_thread = threading.Thread(
@@ -130,19 +111,15 @@ def run():
         bt_thread.start()
 
         while not stop_event.is_set():
-            success, frame = cap.read()
-            if not success:
+            frame, frame_time = cap.read()
+            if frame is None:
                 print("Error: Could not read frame")
                 break
 
-            frame_time = time.monotonic()
             height, width = frame.shape[:2]
             annotated = frame.copy()
             sensor_snapshot = get_sensor_snapshot(frame_time)
-            timestamp_ms = int((frame_time - start_time) * 1000)
-            pose_result = detect_pose(frame, landmarker, timestamp_ms)
-            result_ms = getattr(pose_result, "timestamp_ms", None)
-            pose_time = frame_time if result_ms is None else start_time + result_ms / 1000
+            pose_result, pose_time = timed_pose(frame, landmarker, frame_time, start_time)
 
             # ====================================================
             # CAMERA POSE + SENSOR FUSION
@@ -193,6 +170,7 @@ def run():
                 imu_samples=imu_samples,
                 unstable_joints=unstable_joints,
                 pose_time=pose_time,
+                wait_for_imu=True,
             )
             # ====================================================
             # GET EMG FEATURES
@@ -329,7 +307,7 @@ def run():
         save_fusion_calibration()
         stop_event.set()
         if cap is not None:
-            cap.release()
+            cap.close()
         if landmarker is not None:
             landmarker.close()
         cv2.destroyAllWindows()
