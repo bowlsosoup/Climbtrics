@@ -27,14 +27,21 @@
 #define SAMPLE_SEMG_READ_PLACEHOLDER false
 #define SEMG_SAMPLE_BATCH_SAMPLE_SIZE 5
 
+constexpr int BLE_LED = 5;
 constexpr int I2C_SDA_PIN = 6; // XIAO ESP32-C3 D4
 constexpr int I2C_SCL_PIN = 7; // XIAO ESP32-C3 D5
-constexpr int IMU_CS_PIN = 8; // The working sketch held CS high for I2C mode
+// constexpr int IMU_CS_PIN = 8; // The working sketch held CS high for I2C mode
 // The working sketch also drives GPIO9 low AFTER boot. GPIO9 is an ESP32-C3
 // strapping pin: only enable this if the actual hardware requires it.
 // A low GPIO9 when reset is sampled can select ROM download mode.
 constexpr bool MATCH_WORKING_GPIO9 = true;
 constexpr int WORKING_GPIO9_PIN = 9;
+
+constexpr int DEBUG_LED = 21;
+
+//MMC Magnetometer address binary 0b0110000
+constexpr uint8_t magAddress 0x30;
+
 // LSM6-family register interface matching the known-working test sketch.
 constexpr uint8_t IMU_WHO_AM_I = 0x0F;
 constexpr uint8_t IMU_CTRL1_XL = 0x10;
@@ -643,13 +650,62 @@ bool beginImu() {
   return false;
 }
 
+uint8_t magWhoAmI = 0;
+
+bool beginMag() {
+  // Start at 10kHz like the known-working sketch, then move to 100kHz
+  // for the 100Hz sampling loop (10kHz is too slow for 12-byte reads).
+  const bool wireOk1 = Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 10000);
+  Serial.printf("[Mag] Wire.begin(GPIO%d, GPIO%d)=%d\n", I2C_SDA_PIN, I2C_SCL_PIN, wireOk1);
+  if (!wireOk1) return false;
+  Wire.setTimeOut(50);
+  for (int attempt = 1; attempt <= 10; ++attempt) {
+    magAddress = addr;
+    uint8_t id = 0;
+    // if (!imuReadRegisters(IMU_WHO_AM_I, &id, 1)) {
+    //   Serial.printf("[IMU] No I2C response at 0x%02X (attempt %d)\n", addr, attempt);
+    //   continue;
+    // }
+    Serial.printf("[Mag] I2C 0x%02X WHO_AM_I=0x%02X\n", addr, id);
+    // Known-working diagnostic accepts this family of chip IDs.
+    if (id != 0x30) {
+      Serial.printf("[Mag] Unsupported WHO_AM_I 0x%02X at 0x%02X\n", id, addr);
+      continue;
+    }
+
+    magWhoAmI = id;
+    Wire.setClock(100000);
+    Serial.printf("[Mag] configured address=0x%02X ID=0x%02X, 104Hz +/-4g +/-250dps\n", addr, id);
+    return true;
+
+    magAddress = 0;
+    Serial.printf("[Mag] init retry %d/10\n", attempt);
+    delay(200);
+  }
+  magAddress = 0;
+  return false;
+}
+
 void setup() {
-  pinMode(IMU_CS_PIN, OUTPUT);
-  digitalWrite(IMU_CS_PIN, HIGH); // Force the IMU to I2C mode
+  // pinMode(IMU_CS_PIN, OUTPUT);
+  // digitalWrite(IMU_CS_PIN, HIGH); // Force the IMU to I2C mode
   if (MATCH_WORKING_GPIO9) {
     pinMode(WORKING_GPIO9_PIN, OUTPUT);
     digitalWrite(WORKING_GPIO9_PIN, LOW);
   }
+  pinMode(BLE_LED, OUTPUT);
+  digitalWrite(BLE_LED, HIGH);
+  Serial.println("[BOOT] BLE pin Test");
+  delay(300);
+  digitalWrite(BLE_LED, LOW);
+
+  pinMode(DEBUG_LED, OUTPUT);
+  digitalWrite(DEBUG_LED, HIGH);
+  Serial.println("[BOOT] DEBUG pin Test");
+  delay(300);
+  digitalWrite(DEBUG_LED, LOW);
+
+
   Serial.begin(115200);
   analogReadResolution(12);
 
