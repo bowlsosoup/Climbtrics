@@ -26,3 +26,6 @@ install.sh
 # Python virtual environment
 venv/
 .venv/
+
+
+timesync-notes.txt

@@ -1,0 +1,44 @@
+
+
+
+
+main idea
+sensor data and camera data have timestamps synced to same clock (from rpi)
+timestamps sent over bluetooth are already in the format to be compared / matched with camera timestamps
+
+
+
+to account for clock drift, clock is synced periodically
+
+
+averages / filter? 
+- per ms smoothing or smt
+
+python timesync_cv_test.py --camera 0 --display --duration 300 --devices climbtrics-imu-1 climbtrics-imu-3
+
+python timesync_cv_test.py --forearm-test --display --devices climbtrics-imu-1
+imu used for gaps so dont just disregard frames with no landmark
+
+
+CSV_FIELDS = (
+    "frame", "elapsed_s", "backend", "pose_found", "pose_age_ms", "cv_call_ms",
+    "device", "limb", "connected", "clock_ready", "clock_source",
+    "imu_timestamp_us", "imu_aligned_time_s",
+    "imu_minus_pose_ms", "sample_delivery_ms", "packet_age_ms",
+    "probe_elapsed_s", "probe_device_s", "probe_offset_s", "fit_offset_s",
+    "probe_protocol", "probe_uncertainty_ms", "probe_best_rtt_ms", "probe_replies", "fit_probes",
+    "fit_span_s", "drift_ppm",
+)
+
+start = start of program
+frame = time of frame=cap.read 
+pose = start_time + result_ms
+
+pose age = frame - pose = 30 (how much older is the mx pose)
+
+so my main goal here is to have the imus assign a timestamp to each reading that can be directly (or closely) matched to the pi camera + pose timestamp and match those up and have them processed and displayed together. that means the processing will have to wait until all 3 (imu, camera, pose) must be there for each timestamp (with some smoothing to account for different sampling rates so just match the closest ones, with a limit) looks like from the data the mx poses are about 30 ms before the frame is captured with cap.read since pose_age_ms is about 30. i want to wait for all 3 things to be matched before doing processing with it. my idea is that the processing be done when the last of the 3 comes, which will either be frame or imu depending on the bluetooth delay. bluetooth delay to my understanding is the sample_delivery_ms and this is around 
+
+
+1012,34.28146044500045,mx,1,32.460445000651816,0.7354609997491934,climbtrics-imu-1,left_forearm,1,1,pi-timestamp-in-packet,6255038440,6255.03844,
+1610,54.26634674900015,mx,1,36.34674900058599,0.7768120003674994,climbtrics-imu-1,left_forearm,1,1,pi-timestamp-in-packet,6275038488,6275.038488
+2938,98.63991197300038,mx,1,36.9119730003149,0.7749039996269858,climbtrics-imu-1,left_forearm,1,1,pi-timestamp-in-packet,6319400033,6319.400033

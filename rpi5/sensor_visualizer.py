@@ -17,10 +17,10 @@ from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS
 # None discovers by advertised name (imu-N or wearable-N). Alternatively,
 # supply a BLE address, as in main.py; RFCOMM ports are no longer used.
 BT_DEVICES = {
-    #"climbtrics-imu-1": None,
+    "climbtrics-imu-1": None,
     # "climbtrics-imu-2": None,
     #"climbtrics-imu-3": None,
-    "climbtrics-imu-4": None,
+    # "climbtrics-imu-4": None,
     # "climbtrics-imu-5": None,
 }
 
