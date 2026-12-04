@@ -251,7 +251,7 @@ def reset_pose_state(state):
 #     }
 
 
-def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None):
+def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None, labels=True):
     segment_colors = {}
     for limb, segment in (("left_forearm", (13, 15)), ("left_calf", (25, 27))):
         rms = (emg_rms or {}).get(limb)
@@ -281,7 +281,7 @@ def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None):
             -1
         )
 
-    for index, label in ((31, "L TOE"), (32, "R TOE")):
+    for index, label in (((31, "L TOE"), (32, "R TOE")) if labels else ()):
 
         cv2.circle(
             frame,

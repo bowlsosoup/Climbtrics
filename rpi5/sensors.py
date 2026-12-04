@@ -360,6 +360,12 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
 
 # ================= SENSOR SNAPSHOTS =================
 
+def get_connection_status():
+    """Current BLE connection state by body location, independent of sample age."""
+    with sensor_lock:
+        return {limb: stats[name]["connected"] for name, limb in DEVICE_LOCATIONS.items()}
+
+
 def get_sensor_snapshot(frame_time):
     """Latest available IMU/sEMG reading per wearable for this camera frame."""
 

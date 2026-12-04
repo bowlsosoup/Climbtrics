@@ -10,7 +10,7 @@ from bluetooth import run_bluetooth
 from sensors import (
     DEFAULT_BT_DEVICES,
     DEVICE_LOCATIONS,
-    DEVICE_NAMES,
+    get_connection_status,
     JITTER_IMU_DEVICES,
     get_sensor_snapshot,
     get_imu_frame_data,
@@ -20,7 +20,7 @@ from sensors import (
 from pose_cpu import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
 from pose_runtime import LatestPoseCamera, create_pose_landmarker, timed_pose
 
-from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector, draw_conditions
+from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector
 from fusion import fuse_pose, enable_fusion, fusion_metadata, save_fusion_calibration
 from held_pose_alignment import ACTIVE_LIMBS, MAX_PAIR_AGE_S
 from assist_video import AssistVideoRecorder
@@ -57,6 +57,77 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # here to select a specific device; Classic Bluetooth addresses may differ.
 BT_DEVICES = dict.fromkeys(DEFAULT_BT_DEVICES)
 BT_DEVICES.update({device: None for device, limb in DEVICE_LOCATIONS.items() if limb in ACTIVE_LIMBS})
+
+WEARABLE_ROWS = (
+    ("L arm", "left_forearm", "left_arm_activation", "left_elbow", None),
+    ("R arm", "right_forearm", "right_arm_activation", "right_elbow", None),
+    ("L leg", "left_calf", "left_calf_activation", None, "LEFT"),
+    ("R leg", "right_calf", "right_calf_activation", None, "RIGHT"),
+    ("Waist", "waist", None, None, None),
+)
+CONDITION_ROWS = (
+    ("Extend arms", "extend_arms"),
+    ("Drop left knee", "Drop right knee"),  # Detector IDs are reversed.
+    ("Drop right knee", "Drop left knee"),
+    ("Shift left", "Shift weight left"),
+    ("Shift right", "Shift weight right"),
+    ("Push with legs, not arms", "pull_before_push"),
+    ("Move legs first", "repeated_pull_before_push"),
+    ("Flag foot", "flag_foot"),
+    ("Calf dominance", "dominant_leg"),
+)
+
+
+def draw_status_panel(frame, results, connections):
+    height, width = frame.shape[:2]
+    panel_height = 280
+    output = cv2.copyMakeBorder(frame, 0, panel_height, 0, 0,
+                                cv2.BORDER_CONSTANT, value=(0, 0, 0))
+    split = int(width * 0.60)
+    white, red = (255, 255, 255), (0, 0, 255)
+    green = (0, 255, 0)
+    cv2.line(output, (split, height + 10), (split, height + panel_height - 10),
+             (90, 90, 90), 1)
+
+    def text(label, x, y, max_width, color=white, scale=.45):
+        measured = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)[0][0]
+        scale *= min(1, max_width / max(1, measured))
+        cv2.putText(output, label, (x, height + y), cv2.FONT_HERSHEY_SIMPLEX,
+                    scale, color, 1, cv2.LINE_AA)
+
+    # Fixed column positions keep every wearable's values aligned.
+    columns = (0.02, .17, .39, .62, .85)
+    starts = [int(split * fraction) for fraction in columns]
+    ends = starts[1:] + [split - 8]
+    for title, x, end in zip(("Wearable", "Connected", "Dominant", "Activated", "Elbow"), starts, ends):
+        text(title, x, 26, end - x - 5)
+    for index, (label, limb, activation_key, elbow_key, side) in enumerate(WEARABLE_ROWS):
+        connected = connections.get(limb, False)
+        dominant = results.get("dominant_leg", "UNKNOWN")
+        dominance = ("--" if side is None or not connected or dominant == "UNKNOWN"
+                     else "TRUE" if dominant == side else "FALSE")
+        activation = results.get(activation_key, "UNKNOWN")
+        active = activation in ("TRUE", "PUSH", "SUPPORT")
+        activation_text = ("--" if not connected or activation == "UNKNOWN"
+                           else "TRUE" if active else "FALSE")
+        angle = results.get(elbow_key)
+        angle_text = "--" if angle is None else f"{angle:.0f} deg"
+        values = (label, "TRUE" if connected else "FALSE", dominance, activation_text, angle_text)
+        colors = (white, green if connected else white,
+                  green if dominance == "TRUE" else white,
+                  green if activation_text == "TRUE" else white, white)
+        for value, color, x, end in zip(values, colors, starts, ends):
+            text(value, x, 66 + index * 43, end - x - 5, color)
+
+    right_x = split + 12
+    text("Conditions", right_x, 26, width - right_x - 8)
+    active_ids = {condition["id"] for condition in results.get("active_conditions", ())}
+    for index, (label, condition_id) in enumerate(CONDITION_ROWS):
+        active = condition_id in active_ids
+        text(f"{label}: {'TRUE' if active else 'FALSE'}", right_x,
+             52 + index * 25, width - right_x - 8, red if active else white)
+    return output
+
 
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
@@ -203,30 +274,10 @@ def run():
             )
 
             if points is not None:
-                draw_pose(annotated, points, emg_rms=emg_rms, emg_full_scale={
+                draw_pose(annotated, points, labels=False, emg_rms=emg_rms, emg_full_scale={
                     "left_forearm": condition_detector.arm_emg_max,
                     "left_calf": CALF_PUSH_EMG_THRESHOLD,
                 })
-
-            corrected = [joint["limb"].replace("_", " ") for joint in fusion_metadata().values()
-                         if joint["source"] == "imu"]
-            if corrected:
-                cv2.putText(annotated, f"IMU correction | {', '.join(corrected)}",
-                            (10, height - 90), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
-                            (255, 235, 80), 2)
-
-            if SHOW_WIREFRAME_JITTER and (moving_limbs or unstable_joints):
-                orange = (0, 165, 255)
-                for joint in (unstable_joints if points is not None else ()):
-                    cv2.circle(annotated, points[joint], 9, orange, 2)
-                jitter_status = "Wireframe jitter"
-                if moving_limbs:
-                    paused = ", ".join(limb.replace("_", " ") for limb in moving_limbs)
-                    jitter_status += f" | paused: {paused}"
-                cv2.putText(annotated, jitter_status, (10, height - 65),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, orange, 2)
-
-            draw_conditions(annotated, condition_results)
 
             # ================= SERVO CONTROL =================
             now = time.monotonic()
@@ -244,9 +295,6 @@ def run():
                 pt.update(ex, ey)
                 last_seen = now
                 last_ex = ex
-                tx, ty = int(target[0] * width), int(target[1] * height)
-                cv2.drawMarker(annotated, (tx, ty), (255, 0, 255),
-                               cv2.MARKER_CROSS, 20, 2)
                 status = f"TRACKING  ex={ex:+.2f} ey={ey:+.2f}"
 
             elif now - last_seen > LOST_TIMEOUT:
@@ -268,30 +316,15 @@ def run():
             else:
                 status = "LOST - holding"
 
-            # ================= ON-SCREEN STATUS =================
-            cx, cy = width // 2, height // 2
-            dbx = int(pt.deadband * width / 2)
-            dby = int(pt.deadband * height / 2)
-            cv2.rectangle(annotated, (cx - dbx, cy - dby),
-                          (cx + dbx, cy + dby), (255, 255, 0), 1)
-            cv2.putText(annotated, status, (10, height - 15),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 0, 255), 2)
-            cv2.putText(annotated, f"pan={pt.pan_us:.0f} tilt={pt.tilt_us:.0f}",
-                        (10, height - 40), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.55, (255, 0, 255), 2)
-            cv2.putText(annotated,
-                        f"Wearables: {len(sensor_snapshot)}/{len(DEVICE_NAMES)} (fusion scaffold)",
-                        (10, 215), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.55, (255, 255, 255), 2)
-
             fps_now = time.perf_counter()
             fps = 0.9 * fps + 0.1 / max(fps_now - last_fps_time, 1e-6)
             last_fps_time = fps_now
             cv2.putText(annotated, f"FPS: {fps:.1f}", (10, 60),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
-            if calibration is not None:
-                annotated = calibration.draw(annotated, frame_time, imu_timing)
+            annotated = draw_status_panel(
+                annotated, condition_results, get_connection_status()
+            )
             if recorder is not None:
                 recorder.write(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)

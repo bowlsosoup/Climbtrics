@@ -67,7 +67,7 @@ LOCAL_MODE = False         # keep False so two AsyncAccl instances can share the
                            # through mxa-manager (shared mode)
 WAIT_FOR_RESULT = False    # True: detect_pose waits for THIS frame's result
 WAIT_TIMEOUT = 0.15        # seconds, used only when WAIT_FOR_RESULT is True
-STATS_EVERY = 2.0          # print chip throughput/latency every N seconds (0 = off)
+STATS_EVERY = 0          # print chip throughput/latency every N seconds (0 = off)
 
 USE_HEATMAP = True         # decode joint x,y from the 64x64x39 heatmap output instead of the
                            # chip's coordinate regression (which is inaccurate on the MXA)
@@ -707,7 +707,6 @@ class MxPoseLandmarker:
                 if self._acquire_hits < ACQUIRE_FRAMES:
                     return
                 self._candidate_roi = None
-                print("[pose] Person confirmed; tracking pose")
 
             self._roi = roi
             norm = float(max(w, h))                          # filter in frame-size units
@@ -766,8 +765,6 @@ class MxPoseLandmarker:
             self._rejected_regions.append(
                 (time.monotonic() + CANDIDATE_RETRY_DELAY, (*center, max(24.0, 0.2 * side)))
             )
-        else:
-            print("[pose] Tracking lost; resuming full-frame detection")
         self._result = PoseResult()
         self._roi = None
         self._candidate_roi = None

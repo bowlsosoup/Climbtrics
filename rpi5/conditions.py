@@ -2,6 +2,37 @@ import cv2
 import numpy as np
 from collections import deque
 from math import exp
+from pathlib import Path
+from queue import Queue
+import shutil
+import subprocess
+import threading
+
+
+AUDIO_DIR = Path(__file__).resolve().parent / "audio"
+# Match the displayed instruction: the existing knee condition IDs are reversed.
+CONDITION_AUDIO = {
+    "EXTEND ARMS": "extend-arms.wav",
+    "DROP LEFT KNEE": "drop-left-knee.wav",
+    "DROP RIGHT KNEE": "drop-right-knee.wav",
+    "SHIFT WEIGHT LEFT": "shift-left.wav",
+    "SHIFT WEIGHT RIGHT": "shift-right.wav",
+    "PUSH WITH LEGS, NOT ARMS": "push-with-legs-not-arms.wav",
+    "MOVE LEGS FIRST": "move-legs-first.wav",
+    "FLAG FOOT": "flag-foot.wav",
+}
+
+
+def _play_condition_audio(queue, player):
+    """Serialize cues off the camera thread so instructions do not overlap."""
+    while True:
+        path = queue.get()
+        try:
+            subprocess.run([player, str(path)], check=True)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"Condition audio failed ({path.name}): {exc}")
+        finally:
+            queue.task_done()
 
 # ============================================================
 # CONDITION SETTINGS
@@ -108,6 +139,10 @@ def hip_knee_pos(hip, knee):
 class ConditionDetector:
 
     def __init__(self):
+        self.audio_queue = Queue()
+        self.audio_thread = None
+        self.audio_player = None
+        self.audio_checked = False
         self.left_bent_start = None
         self.right_bent_start = None
 
@@ -161,6 +196,30 @@ class ConditionDetector:
         self.barn_door_pulse_confirmed = False
         self.barn_door_previous_pulse = None
         self.barn_door_last_event = float("-inf")
+
+    def _queue_audio(self, condition):
+        filename = CONDITION_AUDIO.get(condition["message"])
+        if filename is None:
+            return
+        if not self.audio_checked:
+            self.audio_player = shutil.which("pw-play") or shutil.which("paplay")
+            self.audio_checked = True
+            if self.audio_player is None:
+                print("Condition audio disabled: install pipewire-bin or pulseaudio-utils.")
+        if self.audio_player is None:
+            return
+        path = AUDIO_DIR / filename
+        if not path.is_file():
+            print(f"Condition audio file missing: {path}")
+            return
+        if self.audio_thread is None:
+            self.audio_thread = threading.Thread(
+                target=_play_condition_audio,
+                args=(self.audio_queue, self.audio_player),
+                daemon=True,
+            )
+            self.audio_thread.start()
+        self.audio_queue.put(path)
 
     def _barn_door_motion_matches(self, first_pulse_time):
         """Check the acceleration axes and relative rotation over the swing."""
@@ -833,6 +892,7 @@ class ConditionDetector:
         for condition in results["active_conditions"]:
             if condition["id"] not in self.previous_conditions:
                 print(f"Condition detected: {condition['message']}")
+                self._queue_audio(condition)
 
         self.previous_conditions = current_ids
 
