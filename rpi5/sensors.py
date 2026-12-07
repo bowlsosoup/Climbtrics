@@ -22,7 +22,7 @@ DEVICE_LOCATIONS = {
 
 DEVICE_NAMES = list(DEVICE_LOCATIONS)
 SENSOR_TYPES = {1: "SEMG", 2: "IMU"}
-JITTER_IMU_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-3")
+JITTER_IMU_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-2", "climbtrics-imu-3", "climbtrics-imu-4")
 DEFAULT_BT_DEVICES = (*JITTER_IMU_DEVICES, "climbtrics-imu-5")
 JITTER_MOTION_WINDOW_S = 0.20
 JITTER_ACCEL_COMPARISON_S = 0.10

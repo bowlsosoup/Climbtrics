@@ -9,40 +9,21 @@ from pantilt import PanTilt, PAN_MIN, PAN_MAX, TILT_CENTER_US
 from bluetooth import run_bluetooth
 from sensors import (
     DEFAULT_BT_DEVICES,
-    DEVICE_LOCATIONS,
     get_connection_status,
-    JITTER_IMU_DEVICES,
     get_sensor_snapshot,
     get_imu_frame_data,
-    imu_motion_detected,
     get_emg_rms
 )
-from pose_cpu import WireframeJitterCheck, landmarks_to_points, draw_pose, track_point
+from pose_cpu import draw_pose, track_point
 from pose_runtime import LatestPoseCamera, create_pose_landmarker, timed_pose
 
 from conditions import CALF_PUSH_EMG_THRESHOLD, ConditionDetector
-from fusion import fuse_pose, enable_fusion, fusion_metadata, save_fusion_calibration
-from held_pose_alignment import ACTIVE_LIMBS, MAX_PAIR_AGE_S
+from arm_acceleration import ArmAcceleration
 from assist_video import AssistVideoRecorder
+from wireframe_csv import WireframeCSV
+from wireframe_validation import HISTORY_WINDOW_S, WireframeValidator
 
-# ================= IMU POSE CORRECTION =================
-# False = identical camera pose output to the original implementation.
-# Set True to collect visible calibration data and enable corrections ONLY
-# once each limb is sufficiently calibrated.
-
-# Enables occlusion tracking and IMU correction for calibrated limbs.
-
-ENABLE_IMU_FUSION = True
 RECORD_ASSIST_VIDEO = True
-SHOW_WIREFRAME_JITTER = True
-SHOW_IMU_TIMING = True  # Display per-limb timing alongside the fusion guide.
-# Change in the acceleration vector over up to 0.10 s, in m/s².
-ARM_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
-LEG_JITTER_ACCEL_THRESHOLD_M_S2 = 3.0
-JITTER_ACCEL_THRESHOLDS = {
-    "climbtrics-imu-1": ARM_JITTER_ACCEL_THRESHOLD_M_S2,
-    "climbtrics-imu-3": LEG_JITTER_ACCEL_THRESHOLD_M_S2,
-}
 
 # ================= SERVO / TRACKING SETTINGS =================
 
@@ -56,7 +37,6 @@ SEARCH_TILT_OFFSETS = [0, 150, -150]
 # None discovers by advertised name (imu-N or wearable-N). Set a BLE address
 # here to select a specific device; Classic Bluetooth addresses may differ.
 BT_DEVICES = dict.fromkeys(DEFAULT_BT_DEVICES)
-BT_DEVICES.update({device: None for device, limb in DEVICE_LOCATIONS.items() if limb in ACTIVE_LIMBS})
 
 WEARABLE_ROWS = (
     ("L arm", "left_forearm", "left_arm_activation", "left_elbow", None),
@@ -164,13 +144,20 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
-    jitter_check = (WireframeJitterCheck()
-                    if SHOW_WIREFRAME_JITTER or ENABLE_IMU_FUSION else None)
-    calibration = enable_fusion(ENABLE_IMU_FUSION)
-    timing_limbs = ACTIVE_LIMBS if calibration is not None and SHOW_IMU_TIMING else ()
+    wireframe_csv = None
+    calibration_done_until = None
+    arm_imu = ArmAcceleration()
     recorder = AssistVideoRecorder() if RECORD_ASSIST_VIDEO else None
 
     try:
+        wireframe_csv = WireframeCSV(
+            average_window_s=HISTORY_WINDOW_S,
+        )
+        print(f"[wireframe] Logging to {wireframe_csv.path}")
+        wireframe = WireframeValidator(
+            arm_imu=arm_imu,
+            log_frame=wireframe_csv.write,
+        )
         cap = LatestPoseCamera()
 
         landmarker = create_pose_landmarker()
@@ -193,56 +180,29 @@ def run():
             pose_result, pose_time = timed_pose(frame, landmarker, frame_time, start_time)
 
             # ====================================================
-            # CAMERA POSE + SENSOR FUSION
+            # CAMERA POSE + ARM ACCELERATION
             # ====================================================
 
-            points = None #check if needed
-            camera_points = None
-            landmarks = None
+            points = None
             target = None
-            world_lms = None
-
-            if pose_result.pose_landmarks:
-                landmarks = pose_result.pose_landmarks[0]
-                camera_points = landmarks_to_points(
-                    landmarks, width, height
-                )
-
-                world_lms = (pose_result.pose_world_landmarks[0]
-                             if getattr(pose_result, "pose_world_landmarks", None)
-                             else None)
-                target = track_point(landmarks)
-
-            # Pair against the source pose, which can predate this frame on MX.
-            imu_samples, imu_timing = get_imu_frame_data(
-                frame_time, pose_time if landmarks is not None else None,
-                before_s=max(0.5, frame_time - pose_time + MAX_PAIR_AGE_S),
-                after_s=MAX_PAIR_AGE_S, timing_limbs=timing_limbs,
+            detected_landmarks = (
+                pose_result.pose_landmarks[0] if pose_result.pose_landmarks else ()
             )
-
-            moving_limbs = ()
-            unstable_joints = None
-            if jitter_check is not None:
-                moving_limbs = tuple(
-                    DEVICE_LOCATIONS[device] for device in JITTER_IMU_DEVICES
-                    if imu_motion_detected(
-                        imu_samples, frame_time,
-                        JITTER_ACCEL_THRESHOLDS[device], device=device
-                    )
-                )
-                unstable_joints = jitter_check.update(
-                    camera_points, frame_time, world_lms, moving_limbs=moving_limbs
-                )
-
-            points = fuse_pose(
-                camera_points, landmarks, sensor_snapshot, frame_time,
-                world_landmarks=world_lms,
-                image_size=(width, height),
-                imu_samples=imu_samples,
-                unstable_joints=unstable_joints,
-                pose_time=pose_time,
-                wait_for_imu=True,
+            imu_samples, _ = get_imu_frame_data(
+                frame_time, pose_time if detected_landmarks else frame_time,
+                before_s=max(0.5, frame_time - pose_time + 0.2), after_s=0,
             )
+            was_calibrating = wireframe.calibrating or arm_imu.guiding
+            if wireframe.update(
+                detected_landmarks, pose_time, frame_time, width, height, imu_samples=imu_samples,
+            ):
+                if was_calibrating:
+                    calibration_done_until = time.monotonic() + 1.0
+                    # Play the calibration-done WAV here when the asset is available.
+                points = wireframe.approved_points
+                target = track_point(detected_landmarks, points=points, image_size=(width, height))
+            calibrating = wireframe.calibrating or arm_imu.guiding
+
             # ====================================================
             # GET EMG FEATURES
             # ====================================================
@@ -250,14 +210,17 @@ def run():
             # change back once no longer testing shift weight condition
 
             emg_rms = {
-                # "left_forearm": get_emg_rms(
-                #     "climbtrics-imu-1", frame_time
-                # ),
+                "left_forearm": get_emg_rms(
+                   "climbtrics-imu-1", frame_time
+                ),
+                "right_forearm": get_emg_rms(
+                   "climbtrics-imu-2", frame_time
+                ),
                 "left_calf": get_emg_rms(
                     "climbtrics-imu-3", frame_time
                 ),
-                "left_forearm": get_emg_rms(
-                    "climbtrics-imu-1", frame_time
+                "right_calf": get_emg_rms(
+                    "climbtrics-imu-4", frame_time
                 )
             }
 
@@ -273,18 +236,25 @@ def run():
                 imu_samples=imu_samples if target is not None else None,
             )
 
-            if points is not None:
-                draw_pose(annotated, points, labels=False, emg_rms=emg_rms, emg_full_scale={
-                    "left_forearm": condition_detector.arm_emg_max,
+            if calibrating and wireframe.detected_points is not None:
+                draw_pose(annotated, wireframe.detected_points, labels=False, color=(203, 105, 255))
+            elif points is not None:
+                draw_pose(annotated, points, labels=False, jump_joints=wireframe.jump_joints,
+                          emg_rms=emg_rms, emg_full_scale={
+                    "left_forearm": condition_detector.arm_emg_max["left"],
+                    "right_forearm": condition_detector.arm_emg_max["right"],
                     "left_calf": CALF_PUSH_EMG_THRESHOLD,
+                    "right_calf": CALF_PUSH_EMG_THRESHOLD,
                 })
+            elif wireframe.last_good_center is not None:
+                cv2.circle(annotated, wireframe.last_good_center, 7, (0, 0, 255), -1)
 
             # ================= SERVO CONTROL =================
             now = time.monotonic()
             dt = min(now - prev_time, 0.2)
             prev_time = now
 
-            if calibration is not None and calibration.camera_locked:
+            if calibrating:
                 pt.set_target(pan_us=pt.pan_us, tilt_us=pt.tilt_us)
                 searching = False
                 last_seen = now
@@ -322,6 +292,37 @@ def run():
             cv2.putText(annotated, f"FPS: {fps:.1f}", (10, 60),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
+            last_good_age = wireframe.last_good_age(frame_time)
+            age_text = "--" if last_good_age is None else f"{last_good_age:.2f}s"
+            cv2.putText(annotated, f"Last good pose: {age_text}", (10, 88),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+
+            if calibrating:
+                instructions = (
+                    arm_imu.instructions if arm_imu.stage == "baseline" or not wireframe.calibrating
+                    else ("Stand still, arms at sides",)
+                )
+                for index, instruction in enumerate(instructions):
+                    cv2.putText(annotated, instruction, (10, 116 + 25 * index),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
+            elif calibration_done_until is not None and now < calibration_done_until:
+                message = "CALIBRATION DONE"
+                font = cv2.FONT_HERSHEY_SIMPLEX
+                text_width, _ = cv2.getTextSize(message, font, 1.5, 3)[0]
+                cv2.putText(annotated, message, (max(0, (width - text_width) // 2), height // 2),
+                            font, 1.5, (0, 0, 255), 3, cv2.LINE_AA)
+
+            if not calibrating:
+                modes = []
+                for device, wrist in ((1, 15), (2, 16)):
+                    hint = wireframe.imu_modes.get(wrist)
+                    mode = "CAMERA"
+                    if hint is not None:
+                        mode = "COASTING" if hint.coasting else "MOVING" if hint.moving else "STILL"
+                    modes.append(f"IMU {device}: {mode}")
+                cv2.putText(annotated, "  |  ".join(modes), (10, 116),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+
             annotated = draw_status_panel(
                 annotated, condition_results, get_connection_status()
             )
@@ -329,15 +330,17 @@ def run():
                 recorder.write(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)
             key = cv2.waitKey(1) & 0xFF
-            if key in (ord("c"), ord("C")) and calibration is not None:
-                calibration.restart()
+            if key in (ord("c"), ord("C")):
+                arm_imu = ArmAcceleration()
+                wireframe.restart_calibration(arm_imu)
             if key == ord("q"):
                 break
 
     finally:
+        if wireframe_csv is not None:
+            wireframe_csv.close()
         if recorder is not None:
             recorder.close()
-        save_fusion_calibration()
         stop_event.set()
         if cap is not None:
             cap.close()

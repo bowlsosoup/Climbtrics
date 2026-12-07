@@ -1,0 +1,110 @@
+TODO
+- EMG calibration
+- fix imus and integrate Occlusion
+- leg stuff
+- post processing UI
+- tune motor
+- refine conditions and test
+
+
+- took out face and finger points from processing and displaying
+- shoulder width only updates when ratio from calibration is present (facing camera, not turned to side)
+- frames with the midpoint of shoulders equal to or lower than midpoint of hips will be discarded
+
+calibration
+- 2 s standing with arms down to get proportions and sensor baseline
+- arm swings to calibrate imus to cv (directions on screen)
+
+replay_wireframe.py
+- tool to visualize wireframe fusion
+- pass in csv from assist-video folder
+
+IMU fusion
+- use acceleration data to determine direction of movement (now only implemented for arms)
+    - compare peaks, amplitudes, time of crossing the mid point axis. use calibration data to determine which direction of peak correlates to which direction
+- forearm imus will be able to say if elbows and wrists are moving
+- "coast" function for missing packets 
+
+Wireframe filtering
+- points can be in 2 states: still or moving - determined from imu + velocity from cv
+- still: filter out points outside of a range from the average of that point over a recent interval
+    - right now the threshold is a fraction of the shoulder width to normalize for different distances from the camera
+- moving: predict where the next point should be based on imu data, velocity, and filter out points outside of a range from that
+- forearm average lengths are tracked. longer outliers are filtered out and shorter ones are labeled as short and extended
+- after a lost pose, use quick recovery against the original calibration (see recovery notes below); do not automatically restart standing/IMU calibration.
+- velocity uses consecutive accepted raw camera measurements, with a median over recent measured intervals; predictions and reacquisition snaps do not become measured velocity.
+- if a point is labeled short (<50% expected length), display its extended version and retain its raw short version for the next camera frame. Compare every available current/previous short/long pair at the same current motion threshold (moving: 0.6 shoulder widths; still: 1 shoulder width). Reject the temporal check only if all pairs exceed that threshold; independent length/proportion checks still apply. Both short frames produce 4 comparisons; one short frame produces 2. CSV and player show each comparison.
+
+wireframes tracked
+- current frame raw - straight from model output
+- average frame from last 100 ms (only using good data)
+- last good frame (smooth wireframe from last frame)
+- predictions for the current frame
+- smooth wireframe constructed from the above, and displayed on the screen
+
+predictions
+- if a point is still, predict it will stay where it is
+- if a point is moving, predict based on velocity, imu acceleration, and last smooth wireframe
+
+Occlusion and quick recovery (2026-12-07)
+- Original standing proportions and IMU calibration remain fixed after tracking loss.
+  Recovery resets position/velocity history, not the person's calibration.
+- Any lost-pose/red-dot event pauses reference updates. A single returning pose
+  cannot become the new last-good pose: require 4 distinct camera poses spanning
+  at least 0.12 s, with no pose gap over 0.15 s.
+- Torso shoulder/span and hip/span ratios must match the original standing ratios
+  within 30%. Candidate scale may be 0.5–2x the last trusted shoulder width.
+  Check torso position continuity within 3 shoulder widths, widening with lost
+  time to at most 6 widths. These checks reduce person switches but do not identify
+  the wearer; another person with similar shape/position can still pass.
+- Compare pose shapes relative to the torso center and normalized by scale, so
+  moving to a new screen location or distance does not itself prevent recovery.
+  Candidate joints must stay within 0.30 shoulder widths across the confirmation
+  window. Enforce original segment-length bounds as well (1.5x; all ankle/heel/toe segments 3x), with
+  a minimum visible length for recovery (0.25x limbs/torso, 0.10x feet).
+- Reacquire a whole pose only after torso, body geometry, and temporal consistency
+  pass. Clear stale averages and measured motion history, then seed the confirmed
+  camera pose. No standing still with arms down or IMU sweeps are requested again.
+- Independent limb recovery: if a joint has been rejected for at least 0.30 s,
+  a stable, accepted torso can anchor a fresh 4-pose check of that entire arm or
+  leg. Recover knee+ankle+foot or elbow+wrist together, clear their stale history,
+  and bypass the old screen-coordinate distance test for the confirmed chain.
+  Other limbs keep tracking. Implausible geometry cannot bypass the bounds.
+- CSV/player: pending poses show "quick recovery: ..." in rejection reasons;
+  confirmed joints use camera_reacquired=1 and appear as "good (reacquired)".
+  Use replay_wireframe.py --reprocess for existing recordings.
+- Verified against wireframe_20261207_123237_206211.csv: the mixed/occluded pose at
+  4115 is rejected; knee and ankle reacquire together at 4122 and remain aligned
+  through the previously stuck section. Also checked loss over 1 s, translation/
+  scale changes, duplicate inference timestamps, wrong torso shape, and isolated
+  stale-leg recovery.
+
+
+Turn-around arm grace (2026-12-07)
+- Detect a horizontal left/right hip-order reversal, with a 0.04-shoulder-width
+  deadband (minimum 1 px) to avoid retriggering when the hips nearly overlap.
+- For 1 s of pose time after a reversal, both elbows and wrists use a moving
+  jump limit of 1 shoulder width instead of 0.6. Short/extended wrist comparisons
+  inherit that same threshold. Legs and torso retain their normal thresholds;
+  independent proportion checks still apply. This does not reconstruct occluded joints.
+- Initial hip order does not trigger grace. A camera-pose gap over 0.5 s clears
+  the remembered order, so returning after a gap does not invent a turn.
+- CSV turn_grace and player "turn grace" identify when this threshold is active.
+
+
+Faster camera/IMU direction response (2026-12-07)
+- Arm prediction can use two consecutive accepted camera velocity intervals
+  agreeing with fresh calibrated IMU direction or an IMU turn hint seen within
+  0.35 s. It uses the latest measured camera velocity so the older median does
+  not hold a reversing arm in its previous trajectory. A single contrary camera
+  interval is insufficient. Missing/coasting IMU hints do not activate support.
+- Calibrated IMU speed, when available and agreeing, contributes 25% of vertical
+  velocity; the supported camera velocity contributes 75%. Raw acceleration sign
+  alone never establishes travel direction. Braking can slow a supported estimate
+  to zero but cannot reverse it in one prediction step.
+- Existing turn braking is retained when no confirmed trajectory is available.
+- CSV motion_direction: +1 down, -1 up, 0 unconfirmed. The player shows
+  "down (supported)" / "up (supported)" separately from short-lived turn labels.
+- On the 135044 recording, frame 1701's right wrist predicts y~209 instead of
+  y~191, reducing camera/prediction distance from ~45.9 to ~27.0 px at a ~40.7 px
+  threshold. It is accepted on reprocessing without widening the jump threshold.

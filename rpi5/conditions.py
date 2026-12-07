@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import threading
 
+from pose_motion import calculate_angle
+
 
 AUDIO_DIR = Path(__file__).resolve().parent / "audio"
 # Match the displayed instruction: the existing knee condition IDs are reversed.
@@ -90,22 +92,6 @@ BARN_DOOR_MESSAGE_S = 1.5
 # HELPERS
 # ============================================================
 
-def calculate_angle(a, b, c):
-    a = np.asarray(a, dtype=float)
-    b = np.asarray(b, dtype=float)
-    c = np.asarray(c, dtype=float)
-
-    ba = a - b
-    bc = c - b
-
-    denominator = np.linalg.norm(ba) * np.linalg.norm(bc)
-
-    if denominator < 1e-6:
-        return None
-
-    cosine = np.dot(ba, bc) / denominator
-    return float(np.degrees(np.arccos(np.clip(cosine, -1, 1))))
-
 # determine whether arm is up or down
 def arm_direction(elbow, wrist):
     dx = wrist[0] - elbow[0]
@@ -164,19 +150,12 @@ class ConditionDetector:
         self.dominant_leg = None
         self.dominant_start = None
 
-        self.arm_emg_max = None
-        self.calf_emg_max = None
-
-        self.left_arm_emg_start = None
-        self.left_calf_emg_start = None
-
-        self.left_arm_inactive_start = None
-        self.right_arm_inactive_start = None
+        self.arm_emg_max = dict.fromkeys(("left", "right"))
+        self.arm_inactive_start = dict.fromkeys(("left", "right"))
+        self.emg_last_seen = {}
+        self.activation = {}
 
         self.pull_before_push_start = None
-
-        self.left_arm_activation = "UNKNOWN"
-        self.left_calf_activation = "UNKNOWN"
 
         # Repeated pulling before pushing
         self.arm_before_leg_events = deque()
@@ -436,41 +415,43 @@ class ConditionDetector:
     # --------------------------------------------------------
 
     def check_activation(self, emg_rms, now, results):
-        
-        left_arm_emg = emg_rms.get("left_forearm")
-        
-        if left_arm_emg is not None:
-            self.left_arm_emg_start = now
-            if left_arm_emg > (self.arm_emg_max * ARM_EMG_THRESHOLD):
-                self.left_arm_inactive_start = None
-                self.left_arm_activation = "TRUE"
-            else:
-                # check if previously active and now set to inactive
-                if (self.left_arm_activation != "FALSE"):
-                    self.left_arm_inactive_start = now
-                self.left_arm_activation = "FALSE"
-        elif self.left_arm_emg_start is not None:
-            if now - self.left_arm_emg_start >= SEMG_UNKNOWN_DURATION:
-                self.left_arm_inactive_start = None
-                self.left_arm_activation = "UNKNOWN"
+        for side in ("left", "right"):
+            arm_key = f"{side}_arm_activation"
+            calf_key = f"{side}_calf_activation"
+            arm_state = self.activation.get(arm_key, "UNKNOWN")
+            calf_state = self.activation.get(calf_key, "UNKNOWN")
 
-        results["left_arm_activation"] = self.left_arm_activation
+            arm_emg = emg_rms.get(f"{side}_forearm")
+            if arm_emg is not None:
+                self.emg_last_seen[arm_key] = now
+                peak = self.arm_emg_max[side]
+                if peak is None or arm_emg > peak:
+                    peak = self.arm_emg_max[side] = arm_emg
+                if arm_emg > peak * ARM_EMG_THRESHOLD:
+                    self.arm_inactive_start[side] = None
+                    arm_state = "TRUE"
+                else:
+                    if arm_state != "FALSE":
+                        self.arm_inactive_start[side] = now
+                    arm_state = "FALSE"
+            elif now - self.emg_last_seen.get(arm_key, now) >= SEMG_UNKNOWN_DURATION:
+                self.arm_inactive_start[side] = None
+                arm_state = "UNKNOWN"
 
-        left_calf_emg = emg_rms.get("left_calf")
+            calf_emg = emg_rms.get(f"{side}_calf")
+            if calf_emg is not None:
+                self.emg_last_seen[calf_key] = now
+                if calf_emg > CALF_PUSH_EMG_THRESHOLD:
+                    calf_state = "PUSH"
+                elif calf_emg > CALF_SUPPORT_EMG_THRESHOLD:
+                    calf_state = "SUPPORT"
+                else:
+                    calf_state = "FALSE"
+            elif now - self.emg_last_seen.get(calf_key, now) >= SEMG_UNKNOWN_DURATION:
+                calf_state = "UNKNOWN"
 
-        if left_calf_emg is not None:
-            self.left_calf_emg_start = now
-            if left_calf_emg > CALF_PUSH_EMG_THRESHOLD:
-                self.left_calf_activation = "PUSH"
-            elif left_calf_emg > CALF_SUPPORT_EMG_THRESHOLD:
-                self.left_calf_activation = "SUPPORT"
-            else:
-                self.left_calf_activation = "FALSE"
-        elif self.left_calf_emg_start is not None:
-            if now - self.left_calf_emg_start >= SEMG_UNKNOWN_DURATION:
-                self.left_calf_activation = "UNKNOWN"
-
-        results["left_calf_activation"] = self.left_calf_activation
+            self.activation[arm_key] = results[arm_key] = arm_state
+            self.activation[calf_key] = results[calf_key] = calf_state
 
     # --------------------------------------------------------
     # PULLING WITH ARMS BEFORE PUSHING WITH LEGS
@@ -563,8 +544,8 @@ class ConditionDetector:
         )
 
         left_inactive_warning = (
-            self.left_arm_inactive_start is not None
-            and now - self.left_arm_inactive_start >= INACTIVE_DURATION
+            self.arm_inactive_start["left"] is not None
+            and now - self.arm_inactive_start["left"] >= INACTIVE_DURATION
         )
 
         right_reach_warning = (
@@ -573,8 +554,8 @@ class ConditionDetector:
         )
 
         right_inactive_warning = (
-            self.right_arm_inactive_start is not None
-            and now - self.right_arm_inactive_start >= INACTIVE_DURATION
+            self.arm_inactive_start["right"] is not None
+            and now - self.arm_inactive_start["right"] >= INACTIVE_DURATION
         )
 
         left_warning = left_reach_warning and left_inactive_warning
@@ -830,23 +811,6 @@ class ConditionDetector:
             "hip": None,
             "knee": None
         }
-
-        # set semg bounds
-        left_arm_emg = emg_rms.get("left_forearm")
-        left_calf_emg = emg_rms.get("left_calf")
-        right_calf_emg = emg_rms.get("right_calf")
-        if left_arm_emg is not None:
-            if self.arm_emg_max is None:
-                self.arm_emg_max = left_arm_emg
-                self.left_arm_emg_start = now
-            elif self.arm_emg_max < left_arm_emg:
-                self.arm_emg_max = left_arm_emg
-        if left_calf_emg is not None:
-            if self.calf_emg_max is None:
-                self.calf_emg_max = left_calf_emg
-                self.left_arm_emg_start = now
-            elif self.calf_emg_max < left_calf_emg:
-                self.calf_emg_max = left_calf_emg
 
         # sEMG-based condition (keep check activation first)
         self.check_activation(emg_rms, now, results)

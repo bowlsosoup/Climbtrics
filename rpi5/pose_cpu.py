@@ -6,6 +6,8 @@ import cv2
 # import mediapipe as mp
 import numpy as np
 from pathlib import Path
+
+from pose_layout import BODY_CONNECTIONS, BODY_INDICES, TORSO
 # Which pose model runs. Default is the MemryX accelerator; set
 # POSE_BACKEND=mediapipe to run the original CPU MediaPipe version instead
 # (needs `pip install mediapipe` and pose_landmarker_lite.task) for comparison.
@@ -15,7 +17,6 @@ BACKEND = os.environ.get("POSE_BACKEND", "mx").lower()
 ELBOW_THRESHOLD = 90.0
 BENT_DURATION = 3.0
 MIN_VISIBILITY = 0.5
-TORSO = (11, 12, 23, 24)
 EMG_DOMINANT_LEG_THRESHOLD = 0.30  # 30%
 
 LIMB_JOINTS = {
@@ -24,17 +25,6 @@ LIMB_JOINTS = {
     "left_calf": (23, 25, 27, 29),
     "right_calf": (24, 26, 28, 30),
 }
-
-POSE_CONNECTIONS = [
-    (0, 1), (1, 2), (2, 3), (0, 4), (4, 5), (5, 6), (3, 7), (6, 8), (9, 10),
-    (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
-    (15, 17), (15, 19), (15, 21), (17, 19),
-    (16, 18), (16, 20), (16, 22), (18, 20),
-    (11, 23), (12, 24), (23, 24),
-    (23, 25), (25, 27), (24, 26), (26, 28),
-    (27, 29), (29, 31), (27, 31),
-    (28, 30), (30, 32), (28, 32),
-]
 
 if BACKEND != "mx":
     import mediapipe as mp
@@ -63,16 +53,20 @@ def landmarks_to_points(landmarks, width, height):
     return [(int(lm.x * width), int(lm.y * height)) for lm in landmarks]
 
 
-def track_point(landmarks):
+def track_point(landmarks, *, points=None, image_size=None):
     """Normalized center of visible shoulders/hips, or None when lost."""
     visible = [
-        landmarks[i] for i in TORSO
+        i for i in TORSO
         if landmarks[i].visibility is None or landmarks[i].visibility > MIN_VISIBILITY
     ]
     if len(visible) < 2:
         return None
-    return (sum(p.x for p in visible) / len(visible),
-            sum(p.y for p in visible) / len(visible))
+    if points is not None:
+        width, height = image_size
+        return (sum(points[i][0] for i in visible) / (width * len(visible)),
+                sum(points[i][1] for i in visible) / (height * len(visible)))
+    return (sum(landmarks[i].x for i in visible) / len(visible),
+            sum(landmarks[i].y for i in visible) / len(visible))
 
 
 class WireframeJitterCheck:
@@ -251,9 +245,15 @@ def reset_pose_state(state):
 #     }
 
 
-def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None, labels=True):
+def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None, labels=True, color=None, jump_joints=()):
     segment_colors = {}
-    for limb, segment in (("left_forearm", (13, 15)), ("left_calf", (25, 27))):
+    limb_segments = (
+        ("left_forearm", (13, 15)),
+        ("right_forearm", (14, 16)),
+        ("left_calf", (25, 27)),
+        ("right_calf", (26, 28)),
+    )
+    for limb, segment in limb_segments:
         rms = (emg_rms or {}).get(limb)
         full_scale = (emg_full_scale or {}).get(limb)
         if rms is None or not np.isfinite(rms) or not full_scale or not np.isfinite(full_scale):
@@ -263,21 +263,24 @@ def draw_pose(frame, points, *, emg_rms=None, emg_full_scale=None, labels=True):
             0, round(255 * min(1, 2 * (1 - level))), round(255 * min(1, 2 * level))
         )
 
-    for a, b in POSE_CONNECTIONS:
+    for a, b in BODY_CONNECTIONS:
         cv2.line(
             frame,
             points[a],
             points[b],
-            segment_colors.get((a, b), (0, 255, 0)),
+            color if color is not None else segment_colors.get((a, b), (0, 255, 0)),
             2
         )
 
-    for point in points[:33]:
+    jump_joints = set(jump_joints)
+    point_color = (0, 255, 255) if color is None else color
+    for index in BODY_INDICES:
+        point = points[index]
         cv2.circle(
             frame,
             point,
             4,
-            (0, 255, 255),
+            (255, 0, 0) if index in jump_joints else point_color,
             -1
         )
 

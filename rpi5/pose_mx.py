@@ -35,6 +35,11 @@ import cv2
 import numpy as np
 from memryx import AsyncAccl
 
+from pose_layout import BODY_INDICES
+
+BODY_ROWS = list(BODY_INDICES)
+POSE_ROWS = [*BODY_INDICES, 33, 34]  # The extra two landmarks define the tracking crop.
+
 # ---------------- settings ----------------
 # DFP = os.environ.get("POSE_DFP", "pose_landmark_full.dfp")
 # DET_DFP = os.environ.get("POSE_DET_DFP", "pose_detection.dfp")
@@ -202,6 +207,7 @@ class PoseResult:
     pose_world_landmarks: list = field(default_factory=list)  # [[Landmark x33]] or []
     segmentation_masks: object = None
     timestamp_ms: int | None = None
+    pose_presence: float | None = None
 
 
 # =====================================================================
@@ -498,7 +504,7 @@ class MxPoseLandmarker:
         self._reset_hm_stats()
         self._hm_warned = False
         self._world_warned = False
-        self._hm_trust = np.zeros(39, dtype=bool)   # per joint: currently using the heatmap?
+        self._hm_trust = np.zeros(len(POSE_ROWS), dtype=bool)   # per joint: currently using the heatmap?
         self._misses = 0
         self._result = PoseResult()
         self._result_seq = 0
@@ -644,7 +650,7 @@ class MxPoseLandmarker:
                 if self._hm_frames:
                     print(f"MX heatmap: mean peak conf "
                           f"{self._hm_conf_sum / self._hm_frames:.2f}, "
-                          f"{100.0 * self._hm_fallback / (39 * self._hm_frames):.0f}% of joints "
+                          f"{100.0 * self._hm_fallback / (len(POSE_ROWS) * self._hm_frames):.0f}% of joints "
                           f"on regression fallback")
                 self._reset_hm_stats()
                 self._n, self._lat, self._t0 = 0, 0.0, now
@@ -669,14 +675,14 @@ class MxPoseLandmarker:
                 hm = a.reshape(HM_SIZE, HM_SIZE, 39)
 
         if landmarks is not None and flag > POSE_THRESHOLD:
-            xy = landmarks[:, :2].astype(np.float64)            # regression, crop px
+            xy = landmarks[POSE_ROWS, :2].astype(np.float64)            # regression, crop px
             if USE_HEATMAP:
                 if hm is None:
                     if not self._hm_warned:
                         print("WARNING: no heatmap output in this DFP; using regression only")
                         self._hm_warned = True
                 else:
-                    hxy, conf = decode_heatmap(hm)
+                    hxy, conf = decode_heatmap(hm[:, :, POSE_ROWS])
                     # hysteresis: switching to the heatmap needs MIN+HYST, staying needs MIN
                     on_thr = np.where(self._hm_trust, HEATMAP_MIN_CONF,
                                       HEATMAP_MIN_CONF + HEATMAP_HYST)
@@ -686,17 +692,21 @@ class MxPoseLandmarker:
                     self._hm_conf_sum += float(conf.mean())
                     self._hm_frames += 1
                     self._hm_fallback += int((~trusted).sum())
-            pts = xy @ M[:, :2].T + M[:, 2]                     # crop px -> frame px
-            raw_kp0, raw_kp1 = pts[33], pts[34]
+            transformed = xy @ M[:, :2].T + M[:, 2]             # crop px -> frame px
+            pts = np.zeros((33, 2))
+            pts[BODY_ROWS] = transformed[:-2]
+            raw_kp0, raw_kp1 = transformed[-2:]
             # ROI comes from the RAW points; smoothing only affects what we output
             roi = roi_from_kps(raw_kp0, raw_kp1, w, h)
 
             scale = float(np.hypot(M[0, 0], M[1, 0]))
-            vis = sigmoid(landmarks[:33, 3])
-            pres = sigmoid(landmarks[:33, 4])
+            vis = np.zeros(33)
+            pres = np.zeros(33)
+            vis[BODY_ROWS] = sigmoid(landmarks[BODY_ROWS, 3])
+            pres[BODY_ROWS] = sigmoid(landmarks[BODY_ROWS, 4])
             min_joints = 3 if self._candidate_roi is not None else 2
-            if (roi is None or not np.all(np.isfinite(pts[:33]))
-                    or not np.all(np.isfinite(landmarks[:33, 2]))
+            if (roi is None or not np.all(np.isfinite(transformed[:-2]))
+                    or not np.all(np.isfinite(landmarks[BODY_ROWS, 2]))
                     or not _has_visible_torso(pts, vis, pres, w, h, min_joints, scale * SIZE)):
                 self._miss()
                 return
@@ -710,26 +720,29 @@ class MxPoseLandmarker:
 
             self._roi = roi
             norm = float(max(w, h))                          # filter in frame-size units
-            pts = self._filter(pts / norm, time.perf_counter()) * norm
+            pts[BODY_ROWS] = self._filter(transformed[:-2] / norm, time.perf_counter()) * norm
 
-            z = landmarks[:33, 2] * scale / w               # approx. MediaPipe-style depth
+            z = np.zeros(33)
+            z[BODY_ROWS] = landmarks[BODY_ROWS, 2] * scale / w               # approx. MediaPipe-style depth
             lm = [Landmark(float(pts[i, 0] / w), float(pts[i, 1] / h),
                            float(z[i]), float(vis[i]), float(pres[i]))
                   for i in range(33)]
             world = []
-            if world_xyz is not None and np.all(np.isfinite(world_xyz)):
+            if world_xyz is not None and np.all(np.isfinite(world_xyz[BODY_ROWS])):
                 # Like MediaPipe, undo the ROI rotation while preserving
                 # metric distances, the hip-centered origin, and depth.
-                world_xy = world_xyz[:, :2] @ (M[:, :2] / scale).T
+                world_points = np.zeros((33, 3))
+                world_points[BODY_ROWS, :2] = world_xyz[BODY_ROWS, :2] @ (M[:, :2] / scale).T
+                world_points[BODY_ROWS, 2] = world_xyz[BODY_ROWS, 2]
                 world = [[Landmark(float(x), float(y), float(z_m),
                                    point.visibility, point.presence)
-                          for (x, y), z_m, point in zip(world_xy, world_xyz[:, 2], lm)]]
+                          for (x, y, z_m), point in zip(world_points, lm)]]
             elif not self._world_warned:
                 print("WARNING: no usable world landmarks from the pose DFP; "
                       "3D jitter checking is unavailable")
                 self._world_warned = True
             self._result = PoseResult(pose_landmarks=[lm], pose_world_landmarks=world,
-                                      timestamp_ms=timestamp_ms)
+                                      timestamp_ms=timestamp_ms, pose_presence=float(flag))
             return
 
         self._miss()
