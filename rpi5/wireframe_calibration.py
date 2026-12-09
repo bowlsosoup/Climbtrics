@@ -46,6 +46,23 @@ def torso_geometry(points):
     return shoulders, hips, span, widths
 
 
+def inside_torso(points, point, padding=.10, above_shoulders=.35):
+    """Wrist occlusion envelope: includes head height, with unchanged side bounds."""
+    shoulders, hips, span, widths = torso_geometry(points)
+    if span <= 8 or np.min(widths) <= 3 or not np.all(np.isfinite(point)):
+        return False
+    down = (hips - shoulders) / span
+    across = np.array([down[1], -down[0]])
+    t = np.dot(point - shoulders, down) / span
+    if not -above_shoulders <= t <= 1 + padding:
+        return False
+    center = shoulders + np.clip(t, 0, 1) * (hips - shoulders)
+    shoulder_width = abs(np.dot(points[12] - points[11], across))
+    hip_width = abs(np.dot(points[24] - points[23], across))
+    half_width = .5 * ((1 - np.clip(t, 0, 1)) * shoulder_width + np.clip(t, 0, 1) * hip_width)
+    return bool(abs(np.dot(point - center, across)) <= half_width + padding * max(widths))
+
+
 def upright(points):
     return points[[11, 12], 1].mean() < points[[23, 24], 1].mean()
 

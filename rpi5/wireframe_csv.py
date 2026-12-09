@@ -10,6 +10,15 @@ import numpy as np
 from arm_acceleration import MOTION_WINDOW_S, synchronized_acceleration_packets
 from pose_layout import BODY_JOINTS
 
+def numpy_json_value(value):
+    """Convert numerical diagnostics while preserving JSON booleans and numbers."""
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 JOINT_COLUMNS = (
     "average_x", "average_y", "short_average_x", "short_average_y", "last_good_x", "last_good_y",
     "x", "y", "distance_px", "last_good_distance_px", "label", "jump_mode", "average_reference",
@@ -31,7 +40,8 @@ FOREARM_COLUMNS = (
 )
 
 
-IMU_LOG_DEVICES = {1: "left_forearm", 2: "right_forearm"}
+IMU_LOG_DEVICES = {1: "left_forearm", 2: "right_forearm", 3: "left_calf", 4: "right_calf", 5: "waist"}
+EMG_LIMBS = ("left_forearm", "right_forearm", "left_calf", "right_calf")
 IMU_PACKET_FIELDS = (
     "host_aligned_time", "device_timestamp_us", "received_monotonic",
     "pi_timestamp", "batch_index", "sample_index", "rate_hz", "clock_jitter_s",
@@ -43,7 +53,7 @@ IMU_COLUMNS = (
 
 class WireframeCSV:
     def __init__(
-        self, directory=Path(__file__).resolve().parent / "assist-video", *,
+        self, directory=Path(__file__).resolve().parent / "assist-video" / "csv", *,
         average_window_s=None, short_average_window_s=None, output_path=None,
     ):
         self.path = (
@@ -52,14 +62,18 @@ class WireframeCSV:
         )
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.file = self.path.open("x", newline="", encoding="utf-8")
+        self.path.with_suffix(".active").touch()
         self.writer = csv.writer(self.file)
         self.writer.writerow([
             "frame_number", "window_start_frame_number", "elapsed_s",
             "frame_label", "shoulder_reference_px", "average_window_s", "short_average_window_s",
             "frame_monotonic_s", "pose_monotonic_s", "imu_stage", "imu_repetitions",
+            "image_width_px", "image_height_px",
+            *(f"{limb}_{kind}" for limb in EMG_LIMBS for kind in ("emg_rms", "emg_scale")),
             *(f"imu{device}_{column}" for device in IMU_LOG_DEVICES for column in IMU_COLUMNS),
             *(f"{joint}_{column}" for joint in BODY_JOINTS.values() for column in JOINT_COLUMNS),
             *(f"{wrist}_{column}" for wrist in FOREARM_WRISTS.values() for column in FOREARM_COLUMNS),
+            *(f"{joint}_{column}" for joint in BODY_JOINTS.values() for column in ("visibility", "presence", "fused_x", "fused_y", "fusion_json")),
         ])
         self.start_time = None
         self.average_window_s = average_window_s
@@ -69,6 +83,8 @@ class WireframeCSV:
         self, frame, shoulder_width, averages, last_good, distances, *,
         short_averages=None, jump_checks=None, pose_time=None, imu_samples=None,
         imu_stage="", imu_repetitions=None, imu_phases=None,
+        emg_rms=None, emg_scales=None, image_size=None,
+        fused_points=None, fusion_metadata=None, landmarks=None,
     ):
         if self.start_time is None:
             self.start_time = frame.time
@@ -77,6 +93,9 @@ class WireframeCSV:
             frame.status, shoulder_width, self.average_window_s, self.short_average_window_s,
             frame.time, pose_time, imu_stage, imu_repetitions,
         ]
+        row.extend(image_size or ("", ""))
+        for limb in EMG_LIMBS:
+            row.extend(((emg_rms or {}).get(limb), (emg_scales or {}).get(limb)))
         imu_samples = imu_samples or {}
         reference_time = frame.time if pose_time is None else pose_time
         for limb in IMU_LOG_DEVICES.values():
@@ -129,6 +148,11 @@ class WireframeCSV:
                     check.reason, int(frame.status == "good" and check.accepted),
                 ))
                 row.extend(check.corrected_wrist if check.corrected_wrist is not None else ("", ""))
+        for index in BODY_JOINTS:
+            lm = landmarks[index] if landmarks and len(landmarks) > index else None
+            row.extend((getattr(lm, "visibility", ""), getattr(lm, "presence", "")))
+            row.extend(self._coordinates(fused_points, index))
+            row.append(json.dumps((fusion_metadata or {}).get(index, {}), separators=(",", ":"), default=numpy_json_value))
         self.writer.writerow(row)
 
     @staticmethod
@@ -139,7 +163,8 @@ class WireframeCSV:
         latest = packets[-1]
         stamp = latest["host_aligned_time"]
         window = [
-            {**{key: packet.get(key) for key in IMU_PACKET_FIELDS}, "accel_m_s2": packet["accel"]}
+            {**{key: packet.get(key) for key in IMU_PACKET_FIELDS}, "accel_m_s2": packet["accel"],
+             "quaternion": packet.get("quaternion")}
             for packet in packets if stamp - packet["host_aligned_time"] <= MOTION_WINDOW_S
         ]
         return [
@@ -155,3 +180,4 @@ class WireframeCSV:
 
     def close(self):
         self.file.close()
+        self.path.with_suffix(".active").unlink(missing_ok=True)

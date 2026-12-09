@@ -7,7 +7,8 @@ import cv2
 
 
 class AssistVideoRecorder:
-    def __init__(self, directory=Path(__file__).resolve().parent / "assist-video", fps=15):
+    def __init__(self, directory=Path(__file__).resolve().parent / "assist-video" / "videos", fps=15):
+        self.path = None
         self.directory = Path(directory)
         self.fps = fps
         self.writer = None
@@ -36,6 +37,7 @@ class AssistVideoRecorder:
                 self.failed = True
                 print(f"[video] Could not open recording at {path}")
                 return
+            self.path = path
             self.writer = writer
             self.start_time = timestamp
             print(f"[video] Recording to {path}")

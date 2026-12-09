@@ -11,7 +11,7 @@ from bluetooth import run_bluetooth
 from sensors import (
     DEVICE_NAMES,
     get_sensor_snapshot,
-    get_emg_rms
+    get_emg_rms, get_imu_frame_data
 )
 from rpi5.pose_cpu import (
     create_pose_landmarker,
@@ -21,13 +21,12 @@ from rpi5.pose_cpu import (
     track_point
 )
 from conditions import ConditionDetector, draw_conditions
-from fusion import fuse_pose
+from fusion import fuse_pose, sync_fusion_standing_hold
+from wireframe_validation import WireframeValidator
 
 # ================= SERVO / TRACKING SETTINGS =================
 
-LOST_TIMEOUT = 1.5
-SEARCH_SPEED = 200  # pan sweep speed in microseconds per second
-SEARCH_TILT_OFFSETS = [0, 150, -150]
+LOST_TIMEOUT = 5.0
 
 # ============================================================
 # BLUETOOTH CLASSIC BINDINGS
@@ -182,6 +181,7 @@ def run():
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
+    wireframe = WireframeValidator()
 
     try:
         device_ports = ensure_rfcomm_bindings()
@@ -220,26 +220,24 @@ def run():
             points = None
             target = None
 
-            if pose_result.pose_landmarks:
-
-                landmarks = pose_result.pose_landmarks[0]
-
-                camera_points = landmarks_to_points(
-                    landmarks, width, height
-                )
-
-                # always calls fusion function, either change logic to only call fuse_pose when occluded: < MIN_VISIBILITY
-                # or change fuse_pose to only perform fusion when occluded
-            
+            landmarks = pose_result.pose_landmarks[0] if pose_result.pose_landmarks else ()
+            imu_samples, _ = get_imu_frame_data(frame_time, frame_time, before_s=.5, after_s=0)
+            pose_approved = wireframe.update(landmarks, frame_time, frame_time, width, height,
+                                              imu_samples=imu_samples)
+            sync_fusion_standing_hold(wireframe.shared_standing_hold)
+            if pose_approved:
                 points = fuse_pose(
-                    camera_points,
-                    landmarks,
-                    sensor_snapshot,
-                    frame_time
+                    wireframe.detected_points, landmarks, sensor_snapshot, frame_time,
+                    validated_points=wireframe.approved_points,
+                    occluded_wrists=wireframe.occluded_wrists,
+                    reliable_joints={13, 14} - set(wireframe.jump_joints),
+                    world_landmarks=(pose_result.pose_world_landmarks[0]
+                                     if pose_result.pose_world_landmarks else None),
+                    image_size=(width, height), imu_samples=imu_samples,
+                    unstable_joints=wireframe.jump_joints, pose_time=frame_time,
                 )
-
-                draw_pose(annotated, points)
-                target = track_point(landmarks)
+                draw_pose(annotated(points, wireframe.occluded_wrists, frame_time))
+                target = track_point(landmarks, points=points, image_size=(width, height))
 
             # ====================================================
             # GET EMG FEATURES
@@ -288,23 +286,11 @@ def run():
                                cv2.MARKER_CROSS, 20, 2)
                 status = f"TRACKING  ex={ex:+.2f} ey={ey:+.2f}"
 
-            elif now - last_seen > LOST_TIMEOUT:
-                if not searching:
-                    searching = True
-                    search_pan = pt.pan_us
-                    search_dir = (1 if last_ex >= 0 else -1) * pt.pan_sign
-                    tilt_idx = 0
-                    pt.set_target(tilt_us=TILT_CENTER_US + SEARCH_TILT_OFFSETS[0])
-
-                search_pan += search_dir * SEARCH_SPEED * dt
-                if search_pan >= PAN_MAX or search_pan <= PAN_MIN:
-                    search_pan = max(PAN_MIN, min(PAN_MAX, search_pan))
-                    search_dir = -search_dir
-                    tilt_idx = (tilt_idx + 1) % len(SEARCH_TILT_OFFSETS)
-                    pt.set_target(tilt_us=TILT_CENTER_US + SEARCH_TILT_OFFSETS[tilt_idx])
-                pt.set_target(pan_us=search_pan)
-                status = "SEARCHING"
+            elif now - last_seen >= LOST_TIMEOUT:
+                pt.center()
+                status = "LOST - returning to center"
             else:
+                pt.hold()
                 status = "LOST - holding"
 
             # ================= ON-SCREEN STATUS =================

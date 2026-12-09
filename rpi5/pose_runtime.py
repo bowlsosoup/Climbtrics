@@ -21,7 +21,7 @@ def is_live_camera(source):
     return isinstance(source, int) or source.startswith(("/dev/video", "/dev/v4l/"))
 
 
-def open_pose_camera(source=0):
+def open_pose_camera(source=0, *, buffer_size=None):
     live = is_live_camera(source)
     if live:
         cap = cv2.VideoCapture(source, cv2.CAP_V4L2)
@@ -35,6 +35,11 @@ def open_pose_camera(source=0):
                               "and check the capture node with v4l2-ctl --list-devices.")
         raise CameraError(f"Could not open video {source!r}")
     if live:
+        if buffer_size is not None:
+            if not isinstance(buffer_size, int) or buffer_size < 1:
+                cap.release()
+                raise ValueError("Camera buffer size must be a positive integer")
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, buffer_size)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     return cap
@@ -43,8 +48,10 @@ def open_pose_camera(source=0):
 class LatestPoseCamera:
     """Timestamp frames continuously while the live app waits on BLE."""
 
-    def __init__(self, source=0, *, on_frame=None):
-        self._cap = open_pose_camera(source)
+    def __init__(self, source=0, *, on_frame=None, buffer_size=None):
+        self._cap = open_pose_camera(source, buffer_size=buffer_size)
+        reported = self._cap.get(cv2.CAP_PROP_BUFFERSIZE)
+        self.buffer_size = int(reported) if reported > 0 else None
         self._changed = threading.Condition()
         self._latest = None
         self._closed = False

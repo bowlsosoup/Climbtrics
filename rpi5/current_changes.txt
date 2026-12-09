@@ -1,0 +1,11 @@
+- exponential display only smoothing of wrist
+- use imu correction only when occluded
+- retry doesn't start from beginning each time
+- validator and fusion shared arms own calibration should be within range of each other
+- fusion uses validated points not raw
+- axis check and stability determination to allow for some quaternion drift during calibration
+- auto restart calibration if necessary
+- adjusted sensor visualizer to show heading during held poses
+- when imu sample is lost, hold same pose until next sample is received
+- compare short time batches to longer camera frame and use to reinforce if similar to prior
+- use imu data to determine vertical estimate and camera to constrain horizontal estimate to avoid out of torso estimation when occluded

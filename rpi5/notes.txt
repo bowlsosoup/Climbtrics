@@ -1,19 +1,24 @@
 TODO
-- EMG calibration
-- fix imus and integrate Occlusion
-- leg stuff
-- post processing UI
-- tune motor
-- refine conditions and test
+- EMG calibration (tune board 3 to be less sensitive)
+- fix imus and integrate Occlusion (use occlusion gates and magnetometer to orient heading) [ in progress ]
+- leg stuff (test fusion on legs) 
+- post processing UI [IN PROGRESS]
+- refine conditions and test (refine thresholding and change comparisons - relative percentage not absolute activation)
+- fix snapping onto weird human shapes when target not moving but someone else moves in and it snaps onto them? edge case? wireframe_20261207_140620_389383 frame 2040
 
 
 - took out face and finger points from processing and displaying
 - shoulder width only updates when ratio from calibration is present (facing camera, not turned to side)
 - frames with the midpoint of shoulders equal to or lower than midpoint of hips will be discarded
+- tune motor (change range of motor sweeping, shorten horizontal sweep, ALSO increased the threshold for the camera tilt)
 
-calibration
+validator calibration
 - 2 s standing with arms down to get proportions and sensor baseline
 - arm swings to calibrate imus to cv (directions on screen)
+
+fusion calibration
+- 1 s arms down, overlaps with validator
+- turn 90 degrees to left and right, arm 90 degree bend with hand forward
 
 replay_wireframe.py
 - tool to visualize wireframe fusion
@@ -108,3 +113,344 @@ Faster camera/IMU direction response (2026-12-07)
 - On the 135044 recording, frame 1701's right wrist predicts y~209 instead of
   y~191, reducing camera/prediction distance from ~45.9 to ~27.0 px at a ~40.7 px
   threshold. It is accepted on reprocessing without widening the jump threshold.
+
+
+Servo loop and sweep control
+- pantilt.py runs a scheduled 50 Hz controller; camera updates only provide the
+  latest error and original pose timestamp. New observations do not wake the PWM
+  loop or add a per-frame position step. Gains now produce speed in us/s.
+- Defaults in main.py: pan/tilt speed 300/200 us/s, acceleration 600/500 us/s^2,
+  error smoothing 0.08 s, derivative smoothing 0.12 s. Approaching-center error
+  and measurement age reduce requested speed before the subject crosses center.
+- Ignore duplicate/out-of-order camera timestamps. Measurements older than
+  0.35 s cannot drive tracking. Loss immediately cancels pending motion and holds
+  the current commanded PWM position; after the existing 1.5 s loss delay, search.
+- Search runs in the servo thread at up to SEARCH_SPEED, brakes before endpoints,
+  reverses after settling, and cycles tilt offsets. Endpoints have a 25 us inset
+  from PAN_MIN/PAN_MAX. Main refreshes a search heartbeat; a gap over 0.5 s holds
+  rather than continuing to sweep during a stalled camera/application loop.
+- Every PWM output is clamped to the existing calibrated pulse limits. These
+  are commanded positions, not shaft feedback; mechanical overshoot still needs
+  checking on the real mount. Tune speed/braking on hardware before increasing gains.
+- Explicit move_to() remains immediate for calibrate.py. set_target()/center()
+  use bounded movement; close() glides toward the calibrated center before PWM
+  shutdown (up to 4 s). Old max_step/smooth arguments are accepted for older tools
+  but no longer control the motion profile; use speed and acceleration settings.
+- Hardware-free checks: python -m unittest discover -s rpi5 -p test_pantilt.py -v
+
+
+Low-latency camera tracking test
+- pantilt_test.py --tracking defaults to 40 ms error smoothing and 60 ms derivative
+  smoothing (previously 80/120 ms), with configurable --error-tau/--derivative-tau.
+  This tuning applies to the standalone tracking test; main.py retains its settings.
+- Overlay shows pose age and frame age at control submission plus time spent in
+  timed_pose(). With asynchronous MX, pose-call time is not hardware inference
+  latency; pose age is the more useful measure of how old the control observation is.
+  Camera timestamps are taken when OpenCV returns a frame, not at sensor exposure.
+- The test requests 1 V4L2 camera buffer (--camera-buffers); reported buffer count
+  is printed because driver support varies. Main's camera configuration is unchanged.
+  LatestPoseCamera and MX already overwrite pending inputs instead of queueing them.
+- --max-pose-age defaults to 0.20 s for the test; stale observations hold rather
+  than command delayed tracking. --no-skeleton skips skeleton drawing. Motor
+  commands are submitted before drawing the skeleton. Speed/acceleration bounds
+  and 50 Hz control remain unchanged.
+- Compare previous tuning with: --error-tau .08 --derivative-tau .12 --max-pose-age .35
+
+Browser post-processing dashboard
+- Run python rpi5/dashboard.py; open http://127.0.0.1:8000. Add --host 0.0.0.0 for
+  other devices on the same LAN, using the Pi's IP. No cloud, camera, GPIO, or BLE
+  is started. Assets are served locally; desktop Tk imports are now lazy so shared
+  replay loading also works on a headless Pi.
+- Reuses replay_wireframe.load_frames/estimate_arm_velocity and replay_reprocess;
+  frames, raw/short/corrected points, predictions, and rejection diagnostics agree
+  with desktop replay. Reprocessing creates a separate CSV, never replaces source.
+- One playhead synchronizes wireframe, EMG RMS, raw sEMG, XYZ acceleration, and
+  recorded waveform phases. Both arm and calf segments use EMG RMS color gradients;
+  missing RMS remains unavailable/gray, not zero. Relative color is not MVC %.
+- New wireframe logs include EMG RMS, live color scales, image dimensions, and IMU
+  samples for all five wearables. The live loop captures RMS before recording the
+  frame. New wearable logs also include monotonic sample/receipt times and Pi-clock
+  flag. Reprocessing preserves recorded RMS/scales and all five IMU channels.
+- Explicitly selected historical wearable CSVs can supply RMS after clock alignment.
+  Legacy files must share synchronized IMU sample identities with the wireframe CSV;
+  use those clock anchors, not filename dates. RMS is DC-removed over 250 ms with
+  at least five samples. Old unanchored devices remain missing. Session peak RMS
+  is a fallback color scale only when a recorded scale is unavailable.
+- Frame payloads are paginated to avoid transferring all joint diagnostics at once.
+  The local server retains one parsed session and runs one reprocessing job at a time.
+
+Post-processing review: Process & review now waits for tracker processing, an
+offline condition report (no sound), and optional ffmpeg H.264 video preparation.
+Select matching video explicitly; historical alignment can be adjusted in seconds.
+Reports persist beside derived CSV as .review.json; original CSV/video preserved.
+Improvement categories: arm efficiency, leg-driven movement, reach, weight placement.
+Strengths mean no matching rule warning during >=5 reliable seconds, not proof of
+good technique. Missing EMG, rejected/lost pose, or missing waist rotation cannot
+produce a strength. Event timestamps seek video and wireframe together.
+
+Automatic review update: dashboard watches completed recordings and prepares
+reports/browser video in the background, caching .ready.json associations.
+Uses already processed live tracking rather than rerunning calibration.
+.active markers keep in-progress CSVs out of preparation; close clears marker.
+New sessions save explicit video pairing. Legacy pairing requires a unique
+video filename within 3 seconds; ambiguous/missing video stays wireframe only.
+Review filters calibration/lost frames and skips gaps in video/wireframe; keeps
+source timestamps and original files. Removed joint decision debugging panel.
+Dashboard must be running for automatic preparation to occur.
+
+Video review now uses independent native playback controls. The wireframe is
+hidden by default behind Show wireframe and has its own playhead/speed controls.
+Sensor charts are hidden. Coaching timestamps seek video without moving the
+wireframe. New recordings save plain camera frames rather than annotated status
+frames; historical videos crop the bottom status panel in the dashboard but
+cannot remove annotations already drawn over the camera image.
+
+Sensor charts remain available with the wireframe under Show wireframe & sensor
+data: IMU XYZ acceleration, EMG RMS, raw EMG, and recorded motion phases. They
+follow the wireframe playhead while video keeps independent playback.
+
+Euler orientation charts now use the shared sensor_visualizer conversion
+(sensor_orientation.py): normalized wxyz quaternions to roll/pitch/yaw in degrees
+0–360. New wireframe CSV sample JSON preserves quaternions; replay reprocessing
+retains them. Historical sessions can recover Euler data from a matching wearable
+CSV selected in Sensor signals. Missing rotation stays unavailable. Angular wraps
+break chart lines rather than drawing a misleading 360-degree sweep.
+
+Stable IMU fusion: a calibrated limb may override a conflicting camera direction
+when >=3 distinct synchronized orientations span >=60ms within a 200ms window,
+with <=8 degrees of direction variation, <=120ms sample gaps, and newest age
+<=150ms. This path does not require camera direction agreement. Without stable
+evidence, the existing <=20ms pairing and <=10-degree agreement rules remain.
+Trusted geometry/anchors and projected-length checks still apply. Camera points
+that disagree with stable IMU direction do not update learned forearm lengths.
+This constrains forearm direction, not absolute elbow location.
+
+New live wireframe CSV rows are written after fusion and retain original tracker
+fields plus per-joint visibility, presence, final fused X/Y, and fusion decision
+JSON (mode, stability, sample age, angle disagreement, candidate geometry, and
+application/block reason where evaluated). Replay wireframe and dashboard have
+Fused points (cyan), Visibility, and Fusion decisions toggles. Historical logs
+cannot recover unrecorded fusion decisions; record a new live session for them.
+
+2026-12-08: Fusion uses a causal per-limb 200 ms orientation window with
+recency-weighted aligned directions (not Euler-angle averages). Stable evidence
+requires >=3 distinct timestamps over >=60 ms. Retains a confirmed direction
+through gaps for <=250 ms from the actual last sample; repeats do not renew it.
+New contradictory rotation, changed calibration, time reversal, or loss of pose
+clears/invalidates the hold. Window confidence/age/held state are logged. Stable
+IMU disagreement overrides now require weak camera visibility.
+Short forearm extensions must have wrist confidence >=0.65 and agree within
+30 degrees of predicted forearm direction. Existing short/long motion pairs
+remain; an untrusted extension retains prediction. Displayed accepted extensions
+no longer become smooth prediction anchors, last-good points or freshness updates.
+Replay preserves recorded visibility/presence so the guard is reproducible.
+13 fusion tests and 2 predictor-integrity regressions passed. Full 4039-frame
+232013 recording reprocessed to /tmp without changing the original. 4017 retains
+its upward prediction; some earlier predictions can remain wrong because holding
+a state cannot independently recover the hidden pose. Full live fusion behavior
+still needs validation; these changes do not establish physical pose accuracy.
+
+2026-12-08 rollback: At user request reverted the preceding IMU-window, weak
+camera override gate, short-extension confidence/direction gate, separate
+prediction-state/last-good treatment, and replay confidence changes from that
+edit. Earlier stable-IMU fusion, validated-point integration and logging remain.
+Removed the regression file specific to the reverted behavior; restored fusion
+tests (10 passed). Earlier entry describes a reverted experiment, not current code.
+Latest recording 20261208_003653_514763: raw shoulder width falls 76.19px at
+2629 to 7.78px at2630. Left/right shoulders move 44.19/39.84px, both below
+81.40px still threshold; confidence remains >0.9999. At2650 raw shoulder/hip
+widths are11.60/2.40px. Maximum-only segment checks accept these tiny widths.
+Fusion metadata retains camera torso points; calibration shoulder reference
+remains81.40px. Replaying after rollback reproduces collapsed display shoulders
+34.25px at2630 and11.60px at2650, hips2.40px at2650. Thus rollback does not
+resolve the existing camera-torso validity gap; no new torso fix was applied.
+
+Four-limb fusion: held alignment now defaults to left/right forearm and calf,
+with separate saved fits and mirrored right-side pose references. Existing left
+calibrations remain valid; missing right-side fits require their own two holds.
+Added right calf chain: hip24 -> knee26 -> ankle28, attached
+heel30/toe32. Both calves now qualify for occlusion correction, with distinct
+proximal0.8/distal0.2 visibility thresholds. Sensor placement remains IMU1 left
+arm,2 right arm,3 left calf,4 right calf; waist is not a limb correction source.
+Main live view now draws unfinished alignment prompts; C resets both standing
+and all four fusion calibrations and clears learned fusion geometry.
+22 tests passed for alignment saving/loading, mirrored references, right-limb
+correction, calf occlusion and rejection of a different limb's sensor packets.
+
+Assist-video recording restored to annotated camera frames after wireframe and
+wearable status rendering. Dashboard displays the complete video without cropping
+the lower status panel. Plain-camera recordings made before this restoration
+cannot recover overlays retrospectively.
+
+Recordings are separated into rpi5/assist-video/videos/ (MP4s) and
+rpi5/assist-video/csv/ (wireframe CSVs and session/report metadata). Existing
+recordings were moved, preserving relative reprocessed/ paths and associations.
+Dashboard defaults now use these directories; --recordings overrides the CSV
+directory, --videos overrides the video directory. Live writers use the same
+new defaults. Restart recording/review processes after this change.
+
+2026-12-08 arms-only calibration: commented calf placements out of ACTIVE_LIMBS
+in held_pose_alignment.py. Calf support remains available for later; default
+fusion alignment/correction now uses the left/right forearms only.
+ArmAcceleration camera endpoint confirmation is now independent of simultaneous
+BLE arrival. Train each limb only when its own original <=100ms-fresh features
+exist; preserve camera endpoint observations through brief packet gaps. Endpoint
+progress requires data seen from BOTH arms within300ms, and a camera gap>250ms
+resets confirmation. This changes calibration tolerance, not Bluetooth transport
+or normal fusion sample skew limits.
+Main updates fusion's independent alignment guide even when validator returns
+no approved pose, using raw points only for the guide's own hold validation.
+Rendering/fusion corrections still require validator-approved points.
+Replay of 010815 recording now completes overhead at103.75s and forward at
+131.32s, instead of remaining forward0/3 through165s. 26 unit tests pass across
+alignment, fusion and staggered/missing packet calibration regressions.
+
+Lost-target camera behavior: removed automatic search sweeps from main and
+legacy main, and tracking-only pan/tilt test. Hold last commanded position for
+5 seconds without a fresh target, then command center. Resume tracking if a
+fresh target is found. Centering keeps the existing speed/acceleration bounds.
+Manual search command remains available for explicitly requested hardware tests.
+
+Occluded wrist behavior (arms only): validator latches wrist occlusion below
+0.65 visibility/presence, suppresses raw/short-extension acceptance, and retains
+prediction for fusion. Return requires4 consistent >=0.75 camera observations
+with accepted elbow/wrist motion checks; gaps reset recovery evidence.
+Fusion receives explicit occluded_wrists and reliable elbow indices. It anchors
+to validator-approved elbows even when raw visibility is low, projects trusted
+forearm length along calibrated IMU orientation (causal samples <=150ms old),
+and holds that direction through brief gaps up to250ms from actual sample time.
+Repeated old packets cannot renew the hold. Missing/expired orientation, missing
+geometry or rejected elbow yields uncertain metadata; no short fallback.
+Held orientation cache clears on recalibration/pose loss/clock reversal/fit change.
+Visible/calf behavior and torso checks remain unchanged. Reprocess now preserves
+recorded confidence, with legacy files lacking confidence retaining old defaults.
+Tests:12 fusion,3 wrist-occlusion,3 calibration-packet,12 alignment pass. CSV replay
+012143 with saved arm fits/no raw3D shows left wrist Y231 at2880/2884 and284/285
+at3135/3161. Some right elbows remain rejected, producing uncertain fallback
+predictions; this is not evidence all hidden poses are accurately reconstructed.
+Original CSV/video unchanged. Live validation remains necessary.
+
+Occlusion regression correction after014423 recording: low wrist visibility
+alone must not force a full-length IMU reconstruction or stale prediction.
+Added torso-relative containment comparison (wireframe_calibration.inside_torso).
+During occlusion a raw wrist inside the torso with plausible forearm distance
+can be displayed WITHOUT extension, while remaining excluded from trusted
+measurement/length/last-good histories. Its display does not feed prediction.
+Fusion blocks an IMU candidate outside the torso when raw wrist is plausibly
+inside; logs uncertain rather than claiming that reconstruction is reliable.
+This guard compares conflicting evidence; it does not force all arms inside.
+Independent elbow recovery uses stable shoulder/upper-arm evidence without
+requiring a valid occluded wrist. Recovers even if the old anchor is wrong but
+recent; camera_reacquired avoids averaging against it. Preserve elbow-only
+evidence across torso-width recovery mismatch; full loss/reset still clears it.
+Corrected recovery buffer timing: four samples at30fps span100ms, less than
+the120ms requirement. Keep a bounded temporal window allowing enough samples
+to meet the existing minimum span at normal frame rates. No torso bounds changed.
+Regression tests:13 fusion +6 wrist occlusion +3 packet calibration +12 alignment
+passed. Replayed014423 CSV with saved fits and no raw3D: at2700 wrists336,240
+and345,225 rather than outside torso. At3000 left elbow323,253 vs raw323,252
+(previously380,245); wrists332,268 and347,266. Transition at2880 still imperfect.
+Original recordings preserved. Current changes need live verification.
+
+015938 consistency changes: visible forearms (both elbow/wrist visibility and
+presence >=0.65) never receive IMU overrides, even for jitter or camera/IMU
+direction disagreement. Validator still checks measurements and can reject them.
+Added pre-learning joint structure checks: sudden shoulder/hip width collapse
+below55% of calibrated and previous width at unchanged torso height rejects
+torso+arm measurements together; implausible shoulder/elbow/wrist reach rejected
+as a combination. Reapply structural decisions after reacquisition so short
+comparisons cannot undo them. Gradual foreshortening is not this abrupt-collapse
+condition. Visible elbows can also regain a consistent raw position independently.
+Fusion now maintains separate display origin/relative-wrist state, never fed
+into validator histories. 80ms exponential smoothing filters elbow/offset and
+camera handover; sample evidence age is retained separately from display updates.
+On an IMU gap, retain recent relative estimate250ms, then use plausible raw
+evidence or keep an explicitly uncertain relative hold, never old-camera snap.
+Raw fallback uses forearm geometry and continuity rather than torso inclusion
+as a prerequisite. Torso placement is a soft candidate cost with continuity
+and confidence; it does not prohibit legitimate wrists outside torso bounds.
+Displayed raw candidates remain excluded from trusted measurement histories.
+37 tests passed. Latest015938 CSV replay with saved fits/no raw3D:1047 elbow
+stays near267,257 rather than jumping across torso;1168 right wrist near314,232
+instead of398,276;1170 near321,212. Camera return is filtered and may lag80ms.
+Original recordings unchanged; physical pose accuracy needs another live check.
+
+Turn/lost regression022941: frame1605 at58.75s rejected8 torso/arm points for
+shoulder-width collapse plus1 leg segment, crossing >8 rejected loss threshold.
+Hip order had already reversed and arm turn grace was active, but whole-pose
+loss counting ignored it. Added _turn_supports_hold: during existing1s turn
+grace, stable torso height(+/-20%), center continuity within0.75 shoulder widths
+and <=2 unrelated bad joints permit holding estimated points without declaring
+person lost. Structural rejection remains; no collapsed points become trusted.
+Outside grace, missing landmarks, displaced center or more unrelated failures
+retain normal loss behavior. Replay022941 now remains tracked through58-62s
+including1605/1606.23 targeted tests pass. Live physical pose accuracy not proved.
+
+ROLLBACK requested2026-12-08: restored fusion/validator behavior from before
+the four-change implementation. Removed visible-arm IMU override suppression,
+combined torso/arm collapse rejection, separate smoothed display estimation,
+and soft/expanded raw fallback. Also removed the subsequent turn/lost exception.
+Restored the prior torso-contained raw fallback, prior elbow recovery eligibility
+and earlier IMU correction behavior. Earlier occluded-wrist extension suppression,
+brief IMU orientation hold, independent elbow recovery and its timing-buffer fix
+remain, as they predate the four changes. Calibration packet fixes, arms-only
+alignment, camera hold/recenter and saved-folder separation are unchanged.
+Previous entries describing the four changes/turn exception are historical and
+no longer describe current behavior.34 restored tests pass; compilation/diff
+checks pass. Restart the live process to stop using already-loaded old code.
+
+Visible-arm IMU gate ONLY reintroduced at user request: fusion.py now skips
+forearm corrections when elbow and wrist are in frame and both visibility and
+presence >=0.65, regardless of validator jump flags, stable IMU disagreement
+or an occlusion-recovery latch. Keeps validator-approved points unchanged,
+clears the limb's held orientation and learns geometry only from validated
+visible points. Low-visibility/presence arms retain prior fusion behavior.
+No torso, prediction, fallback, display smoothing or calibration changes.
+
+Shared validator/fusion calibration and head envelope update:
+- inside_torso wrist envelope now allows35% torso height above shoulders
+  (previously10%). Side padding stays10%; bottom stays10%. No lateral widening.
+- Validator exposes a snapshot only when its standing hold completes: accepted
+  pose time/start, raw body points, visibility, and same synchronized IMU window.
+- Fusion consumes that snapshot once per calibration. Each arm requires>=6
+  distinct synchronized valid quaternion packets over>=60ms, latest<=150ms old,
+  in the completed hold's final400ms and visible elbow/wrist. Sign-align and
+  average quaternions, compare mapped3D forearm direction to measured camera
+  forearm direction with24deg tolerance. Unverified saved fits cannot override.
+- Failed/missing fits reuse the shared arms-down mean pair as fusion pose1;
+  only side-on pose2 remains. New fits must agree with the same baseline.
+  Missing shared evidence remains unverified and asks for C/repeat standing.
+- Status footer distinguishes validator stage/readiness and per-arm fusion
+  verification/error. Popup says VALIDATOR READY. Footer is recorded in video.
+  Camera holds while either calibration is pending so motor motion cannot
+  change the camera reference during alignment. C resets both references.
+- Saved calibration is not overwritten just for failing verification; runtime
+  blocks the fit until a replacement completes successfully.
+Tests:18 fusion +7 occlusion +12 held alignment +3 packet calibration pass.
+Latest162605 CSV shared hold at40.278s: left22.81deg passes24deg; right145.77deg
+fails and is seeded with the common down hold for a new side-on alignment.
+Original recording/calibration files unchanged during diagnosis. Rendered status
+panel checked at fixed640x830 size. Down agreement alone does not certify heading
+for every pose; existing side-on fitting is still required for new alignments.
+
+Small smoothing experiment: WristDisplayFilter in fusion.py applies a50ms
+time-constant exponential filter to elbow-relative wrist offsets ONLY while
+validator marks that wrist occluded. Timestamp-based alpha=1-exp(-dt/0.05).
+Elbows and all other joints remain unchanged. Reset on missing approved pose,
+visible wrist, recalibration, backward time or >250ms pose gap; repeated pose
+timestamps do not advance filter. No extensions, deadbands or spike gates added.
+Main uses filtered points only for drawing and logged fused/display coordinates.
+Conditions, servo target, validator/fusion inputs and their histories retain
+unfiltered points. Fusion JSON retains unfiltered_fused_point, display_point,
+display_smoothing and50ms time constant for same-run comparison. Original raw
+and prediction CSV fields remain unchanged. Legacy main draws the same filter.
+4 display-filter regressions +18 existing fusion tests passed. Live sweep/hold
+latency and accuracy still require user verification.
+
+Fusion side-pose retries now retain the accepted arms-down reference. Movement,
+visibility loss, packet interruptions and the observation timeout clear only the
+current hold. A failed two-pose fit retries pose2; shared-reference validation
+runs before saving a new fit, and an incompatible saved fit becomes actionable
+for a side-only retry. A detected sensor clock restart requires C/new shared
+standing reference. Press C after remounting a wearable or moving the camera.
+The existing1s/8deg stability requirements remain unchanged.

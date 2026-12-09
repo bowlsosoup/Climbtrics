@@ -12,6 +12,8 @@ FOREARM_IMUS = {
     "right_forearm": (12, 14, 16),
 }
 REPETITIONS = 3
+CALIBRATION_PACKET_GRACE_S = 0.30
+CALIBRATION_CAMERA_GAP_S = 0.25
 MAX_SAMPLE_AGE_S = 0.10
 IMU_COAST_MAX_AGE_S = 1.0
 MOTION_WINDOW_S = 0.12
@@ -83,6 +85,7 @@ class ArmAcceleration:
         self.repetitions = 0
         self._endpoint = 0
         self._endpoint_frames = 0
+        self._calibration_seen = dict.fromkeys(FOREARM_IMUS, float("-inf"))
         self._observations = {limb: deque() for limb in FOREARM_IMUS}
         self._training = {limb: deque(maxlen=2000) for limb in FOREARM_IMUS}
         self._models = {}
@@ -163,24 +166,27 @@ class ArmAcceleration:
         return True
 
     def observe_sweeps(self, xy, pose_time, samples, shoulder_width):
-        """Count complete camera-observed sweeps with both synchronized streams."""
+        """Confirm camera endpoints independently of asynchronous IMU batches."""
         if not self.guiding or pose_time <= self._last_pose:
             return
+        if pose_time - self._last_pose > CALIBRATION_CAMERA_GAP_S:
+            self._endpoint_frames = 0
         self._last_pose = pose_time
         self._update_waveforms(samples, pose_time)
         if self.stage == "overhead":
             for limb, (_, _, wrist) in FOREARM_IMUS.items():
                 self._sweep_camera[limb].append((pose_time, float(xy[wrist, 1])))
         features = self._features(samples, pose_time)
-        if len(features) != len(FOREARM_IMUS):
-            self._endpoint_frames = 0
-            for observations in self._observations.values():
-                observations.clear()
-            return
         if self._guide_width is None:
             self._guide_width = max(shoulder_width, 1.0)
         width = self._guide_width
         for limb, (_, elbow, wrist) in FOREARM_IMUS.items():
+            if limb not in features:
+                # Preserve the camera endpoint count, not stale training features.
+                self._observations[limb].clear()
+                continue
+            packets = acceleration_samples(samples.get(limb, ()), pose_time)
+            self._calibration_seen[limb] = max(self._calibration_seen[limb], packets[-1][0])
             forearm = xy[wrist] - xy[elbow]
             mount = xy[elbow] + IMU_FOREARM_FRACTION * forearm
             self._observe_training(limb, pose_time, np.stack((mount, forearm)) / width, *features[limb])
@@ -190,6 +196,10 @@ class ArmAcceleration:
             self._endpoint_frames = 0
         if self._endpoint_frames < 2:
             return
+        if any(not 0 <= pose_time - stamp <= CALIBRATION_PACKET_GRACE_S
+               for stamp in self._calibration_seen.values()):
+            return  # No progress through a real disconnect; keep a valid camera hold.
+
         self._endpoint_frames = 0
         if self._endpoint < 2:
             self._endpoint += 1

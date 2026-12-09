@@ -124,7 +124,8 @@ def hip_knee_pos(hip, knee):
 
 class ConditionDetector:
 
-    def __init__(self):
+    def __init__(self, *, feedback_enabled=True):
+        self.feedback_enabled = feedback_enabled
         self.audio_queue = Queue()
         self.audio_thread = None
         self.audio_player = None
@@ -854,7 +855,7 @@ class ConditionDetector:
         }
 
         for condition in results["active_conditions"]:
-            if condition["id"] not in self.previous_conditions:
+            if self.feedback_enabled and condition["id"] not in self.previous_conditions:
                 print(f"Condition detected: {condition['message']}")
                 self._queue_audio(condition)
 

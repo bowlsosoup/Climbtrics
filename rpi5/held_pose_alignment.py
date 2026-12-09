@@ -14,7 +14,10 @@ import numpy as np
 
 CALIBRATION_PATH = Path(__file__).with_name("fusion_calibration.json")
 POSE_REFERENCE_DIR = Path(__file__).with_name("pose_reference")
-ACTIVE_LIMBS = ("left_forearm", "left_calf")
+ACTIVE_LIMBS = (
+    "left_forearm", "right_forearm",
+    # "left_calf", "right_calf",  # Temporarily disabled; re-enable when calf IMUs are ready.
+)
 JOINTS = {"left_forearm": (13, 15), "right_forearm": (14, 16),
           "left_calf": (25, 27), "right_calf": (26, 28)}
 # Target components in the wearer's outward, downward and forward directions.
@@ -60,6 +63,27 @@ def rotation(q):
 
 def degrees_between(a, b):
     return math.degrees(math.acos(np.clip(a @ b, -1, 1)))
+
+
+def axis_statistics(directions, times=None):
+    """Angular diagnostics of the bone axis, independent of twist about it."""
+    values=np.asarray(directions,dtype=float)
+    mean=unit(values.mean(axis=0))
+    if mean is None:
+        return dict(spread_deg=180.,rms_deg=180.,travel_deg=180.,residual_deg=180.)
+    errors=np.degrees(np.arccos(np.clip(values@mean,-1,1)))
+    result=dict(spread_deg=float(errors.max()),rms_deg=float(np.sqrt(np.mean(errors**2))),
+                travel_deg=degrees_between(values[0],values[-1]),residual_deg=0.)
+    if times is not None and len(values)>=3:
+        t=np.asarray(times,dtype=float);t=t-t.mean()
+        design=np.column_stack((np.ones(len(t)),t))
+        predicted=design@np.linalg.lstsq(design,values,rcond=None)[0]
+        norms=np.linalg.norm(predicted,axis=1)
+        if np.any(norms<1e-8):result['residual_deg']=180.
+        else:
+            angles=np.degrees(np.arccos(np.clip(np.sum(values*predicted/norms[:,None],axis=1),-1,1)))
+            result['residual_deg']=float(angles.max())
+    return result
 
 
 def fit_holds(pairs, *, projected):
@@ -177,12 +201,18 @@ class LimbGuide:
     saved: bool = False
     notice_until: float = 0
     status: str = "Face the camera"
+    last_aligned_time: float | None = None
     last_device_time: int | None = None
     last_sample_capture: float | None = None
     pose_error_deg: float | None = None
     pose_error_in_image: bool = False
     front_torso_width_ratio: float | None = None
     projected_fit: bool | None = None
+    needs_shared_hold: bool = False
+    axis_spread_deg: float | None = None
+    axis_travel_deg: float | None = None
+    quaternion_rotation_deg: float | None = None
+    stability_reason: str = "Waiting for paired samples"
 
 
 class HeldPoseAlignment:
@@ -194,6 +224,7 @@ class HeldPoseAlignment:
         self.pose_timing_status = "no pose"
         self.last_observation = -math.inf
         self.camera_locked = False
+        self.fit_validator = None  # Optional shared-reference check before saving.
         try:
             data = self._read()
             for name, guide in self.limbs.items():
@@ -263,7 +294,25 @@ class HeldPoseAlignment:
                           and abs(s["host_aligned_time"] - capture) <= MAX_PAIR_AGE_S)
             sample = min(candidates, key=lambda s: abs(s["host_aligned_time"] - capture), default=None)
             if sample is not None:
+                aligned_time = sample["host_aligned_time"]
+                if guide.last_aligned_time is not None and aligned_time < guide.last_aligned_time:
+                    # A cached pose can select an older packet. It is not a reboot.
+                    continue
+                guide.last_aligned_time = aligned_time
                 self.matched_samples[name] = sample
+                # Saved limbs also need reset detection; otherwise their early
+                # return below would keep an obsolete verified reference active.
+                stamp = sample.get("device_timestamp_us")
+                if guide.saved and stamp is not None:
+                    if guide.last_device_time is not None and stamp < guide.last_device_time:
+                        guide = LimbGuide(status="IMU clock restarted; new arms-down reference required",
+                                          needs_shared_hold=True)
+                        self.limbs[name] = guide
+                    else:
+                        guide.last_device_time = stamp
+            if guide.needs_shared_hold:
+                guide.status = "IMU clock restarted; new arms-down reference required"
+                continue
             if guide.saved or now < guide.notice_until:
                 continue
             if fresh or not valid_age:
@@ -319,7 +368,7 @@ class HeldPoseAlignment:
             self.camera_locked = True
             stamp = sample["device_timestamp_us"]
             if guide.last_device_time is not None and stamp < guide.last_device_time:
-                self.limbs[name] = LimbGuide(status="IMU clock restarted; repeat sequence")
+                self.limbs[name] = LimbGuide(status="IMU clock restarted; new arms-down reference required", needs_shared_hold=True)
                 continue
             if stamp == guide.last_device_time:
                 if capture - guide.last_sample_capture > MAX_HOLD_GAP_S:
@@ -369,22 +418,39 @@ class HeldPoseAlignment:
                 continue
             self._hold(name, guide, capture, now, unit(q), direction, pixels)
 
-        if self.camera_locked and (now - self.last_observation > 3
-                                   or all(g.saved for g in self.limbs.values())):
-            # Once tracking moves the camera, partial fits from the old view expire.
+        if all(g.saved for g in self.limbs.values()):
             self.camera_locked = False
-            for name, guide in self.limbs.items():
-                if not guide.saved:
-                    self.limbs[name] = LimbGuide(status="Waiting for visible limb and IMU")
+        elif self.camera_locked and now - self.last_observation > 3:
+            # Camera remains held by the live calibration flow. A brief loss of
+            # observations invalidates the current hold, not the accepted down reference.
+            for guide in self.limbs.values():
+                if not guide.saved and not guide.needs_shared_hold:
+                    guide.hold.clear()
+                    guide.status = ("Side hold interrupted; retry pose 2 (arms-down kept)" if guide.pairs
+                                    else "Waiting for visible limb and IMU")
 
     def _hold(self, name, guide, capture, now, q, direction, image_points):
         hold = guide.hold
+        reference_q = guide.pairs[0][0] if guide.pairs else hold[0][1] if hold else q
+        axis_sensor = rotation(reference_q).T @ np.array([0.,0.,-1.])
+        quaternions = [item[1] for item in hold] + [q]
+        axes = [unit(rotation(value) @ axis_sensor) for value in quaternions]
+        metrics = axis_statistics(axes)
+        guide.axis_spread_deg=metrics['spread_deg']
+        guide.axis_travel_deg=metrics['travel_deg']
+        guide.quaternion_rotation_deg=float(np.degrees(2*np.arccos(np.clip(abs(q@quaternions[0]),0,1))))
+        guide.stability_reason="Forearm axis stable (twist ignored)"
         if hold:
-            _, initial_q, initial_dir = hold[0]
-            if (capture - hold[-1][0] > MAX_HOLD_GAP_S
-                    or degrees_between(direction, initial_dir) > HOLD_STABILITY_DEG
-                    or abs(q @ initial_q) < math.cos(math.radians(HOLD_STABILITY_DEG / 2))):
+            reason = None
+            if capture-hold[-1][0]>MAX_HOLD_GAP_S:
+                reason="Packet/pose gap"
+            elif degrees_between(direction,hold[0][2])>HOLD_STABILITY_DEG:
+                reason="Camera forearm direction moved"
+            elif max(metrics['spread_deg'],metrics['travel_deg'])>HOLD_STABILITY_DEG:
+                reason="IMU forearm axis moved; drift or real motion"
+            if reason:
                 hold.clear()
+                guide.stability_reason=reason
         hold.append((capture, q, direction))
         duration = capture - hold[0][0]
         guide.status = f"Hold still  {min(duration, HOLD_S):.1f} / {HOLD_S:.1f} s"
@@ -407,10 +473,17 @@ class HeldPoseAlignment:
             fit = fit_holds([*guide.pairs, (mean_q, mean_direction)],
                             projected=image_points is not None)
         except ValueError as exc:
-            guide.pairs.clear()
-            guide.status = f"{exc}; repeat poses"
+            guide.status = f"{exc}; retry side pose 2 (arms-down kept)"
             print(f"[fusion] {name}: {guide.status}")
             return
+        if self.fit_validator is not None:
+            failure = self.fit_validator(name, fit)
+            if failure:
+                guide.fit = None
+                guide.saved = False
+                guide.status = failure
+                print(f"[fusion] {name}: {guide.status}")
+                return
         try:
             self._save(name, fit)
         except (OSError, ValueError) as exc:

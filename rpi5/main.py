@@ -4,7 +4,7 @@ import cv2
 import re
 import subprocess
 
-from pantilt import PanTilt, PAN_MIN, PAN_MAX, TILT_CENTER_US
+from pantilt import PanTilt
 #from bluetooth import run_ble
 from bluetooth import run_bluetooth
 from sensors import (
@@ -22,14 +22,13 @@ from arm_acceleration import ArmAcceleration
 from assist_video import AssistVideoRecorder
 from wireframe_csv import WireframeCSV
 from wireframe_validation import HISTORY_WINDOW_S, WireframeValidator
+from fusion import fuse_pose, fusion_metadata, draw_fusion_calibration, restart_fusion_calibration, update_fusion_calibration, sync_fusion_standing_hold, fusion_calibration_status, fusion_needs_standing_reference
 
 RECORD_ASSIST_VIDEO = True
 
 # ================= SERVO / TRACKING SETTINGS =================
 
-LOST_TIMEOUT = 1.5
-SEARCH_SPEED = 200  # pan sweep speed in microseconds per second
-SEARCH_TILT_OFFSETS = [0, 150, -150]
+LOST_TIMEOUT = 5.0  # Hold last position, then return to center; no search sweep.
 
 # ============================================================
 # BLE WEARABLES
@@ -58,15 +57,15 @@ CONDITION_ROWS = (
 )
 
 
-def draw_status_panel(frame, results, connections):
+def draw_status_panel(frame, results, connections, *, validator_status="", alignment_status=None):
     height, width = frame.shape[:2]
-    panel_height = 280
+    panel_height = 350
     output = cv2.copyMakeBorder(frame, 0, panel_height, 0, 0,
                                 cv2.BORDER_CONSTANT, value=(0, 0, 0))
     split = int(width * 0.60)
     white, red = (255, 255, 255), (0, 0, 255)
     green = (0, 255, 0)
-    cv2.line(output, (split, height + 10), (split, height + panel_height - 10),
+    cv2.line(output, (split, height + 10), (split, height + 270),
              (90, 90, 90), 1)
 
     def text(label, x, y, max_width, color=white, scale=.45):
@@ -106,6 +105,14 @@ def draw_status_panel(frame, results, connections):
         active = condition_id in active_ids
         text(f"{label}: {'TRUE' if active else 'FALSE'}", right_x,
              52 + index * 25, width - right_x - 8, red if active else white)
+    cv2.line(output,(8,height+280),(width-8,height+280),(90,90,90),1)
+    text(f"Validator calibration: {validator_status}",8,300,width-16,green if validator_status=="READY" else white)
+    for index,(name,status) in enumerate((alignment_status or {}).items()):
+        label=name.replace("_forearm"," arm").title()
+        error=status.get("error_deg")
+        difference=f" ({error:.0f} deg; limit 24 deg)" if error is not None else ""
+        text(f"Fusion {label}: {status['status']}{difference}",8,320+index*20,width-16,
+             green if status["ready"] else white)
     return output
 
 
@@ -119,28 +126,18 @@ def run():
     cap = None
     landmarker = None
     bt_thread = None
+    # Tracking gains now command PWM speed (us/s), independent of camera FPS.
     pt = PanTilt(
-        kp_pan=50,
-        kp_tilt=50,
-        kd_pan=5,
-        kd_tilt=5,
-        deadband=0.15,
-        max_step=150,
-        smooth=0.8,
-        rate_hz=50,
-        pan_sign=1,
-        tilt_sign=-1,
-        derivative_tau=0.8
+        kp_pan=450, kp_tilt=400, kd_pan=80, kd_tilt=70,
+        deadband=0.15, rate_hz=50, pan_sign=1, tilt_sign=-1,
+        derivative_tau=0.12, error_tau=0.08,
+        pan_speed=300, tilt_speed=200,
+        pan_acceleration=600, tilt_acceleration=500,
+        target_timeout=0.35,
     )
 
     start_time = time.monotonic()
     last_seen = start_time
-    prev_time = start_time
-    last_ex = 0.0
-    searching = False
-    search_pan = 0.0
-    search_dir = 1
-    tilt_idx = 0
     fps = 0.0
     last_fps_time = time.perf_counter()
     condition_detector = ConditionDetector()
@@ -154,9 +151,10 @@ def run():
             average_window_s=HISTORY_WINDOW_S,
         )
         print(f"[wireframe] Logging to {wireframe_csv.path}")
+        pending_wireframe_rows = []
         wireframe = WireframeValidator(
             arm_imu=arm_imu,
-            log_frame=wireframe_csv.write,
+            log_frame=lambda *args, **kwargs: pending_wireframe_rows.append((args, kwargs)),
         )
         cap = LatestPoseCamera()
 
@@ -192,17 +190,6 @@ def run():
                 frame_time, pose_time if detected_landmarks else frame_time,
                 before_s=max(0.5, frame_time - pose_time + 0.2), after_s=0,
             )
-            was_calibrating = wireframe.calibrating or arm_imu.guiding
-            if wireframe.update(
-                detected_landmarks, pose_time, frame_time, width, height, imu_samples=imu_samples,
-            ):
-                if was_calibrating:
-                    calibration_done_until = time.monotonic() + 1.0
-                    # Play the calibration-done WAV here when the asset is available.
-                points = wireframe.approved_points
-                target = track_point(detected_landmarks, points=points, image_size=(width, height))
-            calibrating = wireframe.calibrating or arm_imu.guiding
-
             # ====================================================
             # GET EMG FEATURES
             # ====================================================
@@ -223,6 +210,47 @@ def run():
                     "climbtrics-imu-4", frame_time
                 )
             }
+
+            emg_scales = {
+                f"{side}_forearm": max(condition_detector.arm_emg_max[side] or 0,
+                                       emg_rms.get(f"{side}_forearm") or 0)
+                for side in ("left", "right")
+            }
+            emg_scales.update(left_calf=CALF_PUSH_EMG_THRESHOLD, right_calf=CALF_PUSH_EMG_THRESHOLD)
+            was_calibrating = wireframe.calibrating or arm_imu.guiding
+            pose_approved = wireframe.update(
+                detected_landmarks, pose_time, frame_time, width, height, imu_samples=imu_samples,
+                emg_rms=emg_rms, emg_scales=emg_scales,
+            )
+            sync_fusion_standing_hold(wireframe.shared_standing_hold)
+            if pose_approved:
+                if was_calibrating:
+                    calibration_done_until = time.monotonic() + 1.0
+                    # Play the calibration-done WAV here when the asset is available.
+                points = fuse_pose(
+                    wireframe.detected_points, detected_landmarks, sensor_snapshot, frame_time,
+                    validated_points=wireframe.approved_points,
+                    occluded_wrists=wireframe.occluded_wrists,
+                    reliable_joints={13, 14} - set(wireframe.jump_joints),
+                    world_landmarks=(pose_result.pose_world_landmarks[0]
+                                     if pose_result.pose_world_landmarks else None),
+                    image_size=(width, height), imu_samples=imu_samples,
+                    unstable_joints=wireframe.jump_joints, pose_time=pose_time,
+                )
+                target = track_point(detected_landmarks, points=points, image_size=(width, height))
+            else:
+                update_fusion_calibration(
+                    detected_landmarks,
+                    pose_result.pose_world_landmarks[0] if pose_result.pose_world_landmarks else None,
+                    imu_samples, pose_time, frame_time, wireframe.detected_points,
+                )
+            for logged_args, logged_kwargs in pending_wireframe_rows:
+                wireframe_csv.write(*logged_args, **logged_kwargs,
+                                    fused_points=points,
+                                    fusion_metadata=fusion_metadata() if points is not None else {},
+                                    landmarks=detected_landmarks)
+            pending_wireframe_rows.clear()
+            calibrating = wireframe.calibrating or arm_imu.guiding
 
             # ====================================================
             # CHECK ALL CLIMBING CONDITIONS
@@ -251,40 +279,20 @@ def run():
 
             # ================= SERVO CONTROL =================
             now = time.monotonic()
-            dt = min(now - prev_time, 0.2)
-            prev_time = now
-
-            if calibrating:
-                pt.set_target(pan_us=pt.pan_us, tilt_us=pt.tilt_us)
-                searching = False
+            fresh_target = target is not None and 0 <= now - pose_time <= pt.target_timeout
+            alignment_status = fusion_calibration_status()
+            fusion_aligning = any(not item["ready"] for item in alignment_status.values())
+            if calibrating or fusion_aligning:
+                pt.hold()
                 last_seen = now
-                status = "CALIBRATING - camera held"
-            elif target is not None:
-                searching = False
+            elif fresh_target:
                 ex, ey = to_error(*target)
-                pt.update(ex, ey)
-                last_seen = now
-                last_ex = ex
-                status = f"TRACKING  ex={ex:+.2f} ey={ey:+.2f}"
-
-            elif now - last_seen > LOST_TIMEOUT:
-                if not searching:
-                    searching = True
-                    search_pan = pt.pan_us
-                    search_dir = (1 if last_ex >= 0 else -1) * pt.pan_sign
-                    tilt_idx = 0
-                    pt.set_target(tilt_us=TILT_CENTER_US + SEARCH_TILT_OFFSETS[0])
-
-                search_pan += search_dir * SEARCH_SPEED * dt
-                if search_pan >= PAN_MAX or search_pan <= PAN_MIN:
-                    search_pan = max(PAN_MIN, min(PAN_MAX, search_pan))
-                    search_dir = -search_dir
-                    tilt_idx = (tilt_idx + 1) % len(SEARCH_TILT_OFFSETS)
-                    pt.set_target(tilt_us=TILT_CENTER_US + SEARCH_TILT_OFFSETS[tilt_idx])
-                pt.set_target(pan_us=search_pan)
-                status = "SEARCHING"
+                if pt.update(ex, ey, timestamp=pose_time):
+                    last_seen = pose_time
+            elif now - last_seen >= LOST_TIMEOUT:
+                pt.center()
             else:
-                status = "LOST - holding"
+                pt.hold()
 
             fps_now = time.perf_counter()
             fps = 0.9 * fps + 0.1 / max(fps_now - last_fps_time, 1e-6)
@@ -306,7 +314,7 @@ def run():
                     cv2.putText(annotated, instruction, (10, 116 + 25 * index),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
             elif calibration_done_until is not None and now < calibration_done_until:
-                message = "CALIBRATION DONE"
+                message = "VALIDATOR READY"
                 font = cv2.FONT_HERSHEY_SIMPLEX
                 text_width, _ = cv2.getTextSize(message, font, 1.5, 3)[0]
                 cv2.putText(annotated, message, (max(0, (width - text_width) // 2), height // 2),
@@ -324,15 +332,21 @@ def run():
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
 
             annotated = draw_status_panel(
-                annotated, condition_results, get_connection_status()
+                annotated, condition_results, get_connection_status(),
+                validator_status=("READY" if not calibrating else
+                                  "Arms-down hold" if wireframe.calibrating else
+                                  f"{arm_imu.stage.title()} sweeps {arm_imu.repetitions}/3"),
+                alignment_status=alignment_status,
             )
             if recorder is not None:
                 recorder.write(annotated, frame_time)
+            annotated = draw_fusion_calibration(annotated, frame_time)
             cv2.imshow("ClimbTrics - Pose Detection", annotated)
             key = cv2.waitKey(1) & 0xFF
-            if key in (ord("c"), ord("C")):
+            if key in (ord("c"), ord("C")) or fusion_needs_standing_reference():
                 arm_imu = ArmAcceleration()
                 wireframe.restart_calibration(arm_imu)
+                restart_fusion_calibration()
             if key == ord("q"):
                 break
 
@@ -341,6 +355,9 @@ def run():
             wireframe_csv.close()
         if recorder is not None:
             recorder.close()
+            if wireframe_csv is not None and recorder.path is not None:
+                import json
+                wireframe_csv.path.with_suffix(".session.json").write_text(json.dumps({"video": recorder.path.name}))
         stop_event.set()
         if cap is not None:
             cap.close()

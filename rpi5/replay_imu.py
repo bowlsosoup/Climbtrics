@@ -4,7 +4,6 @@ from bisect import bisect_left, bisect_right
 import json
 import math
 from statistics import median
-import tkinter as tk
 
 from imu_phase import WaveformMonitor
 
@@ -99,6 +98,7 @@ class AccelerationRecording:
 
 class AccelerationPlots:
     def __init__(self, root, series, close, *, phases=None):
+        import tkinter as tk
         self.window = tk.Toplevel(root)
         self.window.title("IMU acceleration")
         self.window.protocol("WM_DELETE_WINDOW", close)

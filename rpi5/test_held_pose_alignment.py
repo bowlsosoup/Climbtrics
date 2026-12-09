@@ -25,7 +25,7 @@ class HeldPoseTest(unittest.TestCase):
         self.path = Path(tmp.name) / "calibration.json"
         self.path.write_text(json.dumps({"version": 1, "lengths": {"left_calf": .36},
                                          "alignments": {"waist": {"existing": True}}}))
-        self.guide = HeldPoseAlignment(path=self.path)
+        self.guide = HeldPoseAlignment(limbs=tuple(JOINTS), path=self.path)
         self.now = 10.
         self.landmarks = [SimpleNamespace(visibility=.99, presence=.99) for _ in range(33)]
 
@@ -70,7 +70,11 @@ class HeldPoseTest(unittest.TestCase):
         self.hold(name, 1, wrong_imu=wrong_imu)
         self.now += 1.3
 
-    def test_both_limbs_save_after_two_holds_and_reload(self):
+    def test_default_calibration_only_requires_both_arms(self):
+        guide = HeldPoseAlignment(path=self.path)
+        self.assertEqual(set(guide.limbs), {'left_forearm', 'right_forearm'})
+
+    def test_all_four_limbs_save_independent_holds_and_reload(self):
         self.sequence("left_calf")
         self.assertTrue(self.guide.limbs["left_calf"].saved)
         self.assertEqual(self.guide.limbs["left_forearm"].pairs, [])
@@ -79,7 +83,12 @@ class HeldPoseTest(unittest.TestCase):
         self.assertEqual(data["lengths"], {"left_calf": .36})
         self.assertEqual(data["alignments"]["waist"], {"existing": True})
         self.assertLess(data["alignments"]["left_forearm"]["fit_error_degrees"], 3)
-        reopened = HeldPoseAlignment(path=self.path)
+        self.assertFalse(self.guide.limbs["right_forearm"].saved)
+        self.assertFalse(self.guide.limbs["right_calf"].saved)
+        self.sequence("right_forearm")
+        self.sequence("right_calf")
+        reopened = HeldPoseAlignment(limbs=tuple(JOINTS), path=self.path)
+        self.assertEqual(set(reopened.limbs), {"left_forearm", "right_forearm", "left_calf", "right_calf"})
         self.assertTrue(all(g.saved for g in reopened.limbs.values()))
         self.assertFalse(self.guide.camera_locked)
         reopened.restart()
@@ -239,7 +248,97 @@ class HeldPoseTest(unittest.TestCase):
         before = self.path.read_bytes()
         self.sequence("left_forearm", wrong_imu=True)
         self.assertEqual(self.path.read_bytes(), before)
-        self.assertIn("repeat", self.guide.limbs["left_forearm"].status)
+        self.assertIn("retry side pose 2", self.guide.limbs["left_forearm"].status)
+        self.assertEqual(len(self.guide.limbs["left_forearm"].pairs),1)
+
+    def test_failed_side_fit_can_retry_successfully_without_repeating_down(self):
+        name='left_forearm'
+        self.sequence(name,wrong_imu=True)
+        guide=self.guide.limbs[name]
+        reference=guide.pairs[0]
+        self.assertEqual(len(guide.pairs),1)
+        self.hold(name,1)
+        self.assertTrue(guide.saved)
+        np.testing.assert_allclose(guide.pairs[0][0],reference[0])
+        np.testing.assert_allclose(guide.pairs[0][1],reference[1])
+
+    def test_observation_timeout_preserves_down_reference(self):
+        name='left_forearm'
+        self.hold(name,0);self.now+=4
+        reference=self.guide.limbs[name].pairs[0]
+        self.guide.update(self.now,self.now,(),None,{},set())
+        guide=self.guide.limbs[name]
+        self.assertEqual(len(guide.pairs),1)
+        self.assertIs(guide.pairs[0],reference)
+        self.assertIn('retry pose 2',guide.status)
+        self.hold(name,1)
+        self.assertTrue(guide.saved)
+
+    def test_shared_fit_rejection_is_not_saved_and_only_retries_side_pose(self):
+        name='left_forearm'
+        self.hold(name,0);self.now+=1.3
+        reference=self.guide.limbs[name].pairs[0]
+        self.guide.fit_validator=lambda limb,fit:'Shared check failed; retry side pose 2'
+        with patch.object(self.guide,'_save') as save:
+            self.hold(name,1)
+            save.assert_not_called()
+        guide=self.guide.limbs[name]
+        self.assertFalse(guide.saved)
+        self.assertIs(guide.pairs[0],reference)
+        self.now+=1.3;self.guide.fit_validator=None
+        self.hold(name,1)
+        self.assertTrue(guide.saved)
+
+    def test_sensor_clock_restart_requests_new_shared_reference(self):
+        name='left_forearm'
+        self.hold(name,0);self.now+=1.3
+        self.guide.limbs[name].last_device_time=10**12
+        self.hold(name,1)
+        guide=self.guide.limbs[name]
+        self.assertTrue(guide.needs_shared_hold)
+        self.assertEqual(guide.pairs,[])
+        self.assertIn('new arms-down reference required',guide.status)
+        self.guide.restart()
+        self.assertFalse(self.guide.limbs[name].needs_shared_hold)
+
+    def test_saved_limb_clock_restart_also_invalidates_reference(self):
+        name='left_forearm';self.sequence(name)
+        self.assertTrue(self.guide.limbs[name].saved)
+        self.guide.limbs[name].last_device_time=10**12
+        self.hold(name,1,frames=1)
+        self.assertFalse(self.guide.limbs[name].saved)
+        self.assertTrue(self.guide.limbs[name].needs_shared_hold)
+
+    def test_older_matched_packet_does_not_invalidate_saved_reference(self):
+        name='left_forearm';self.sequence(name)
+        guide=self.guide.limbs[name]
+        guide.last_aligned_time=self.now+100
+        guide.last_device_time=10**12
+        self.hold(name,1,frames=1)
+        self.assertTrue(guide.saved)
+        self.assertFalse(guide.needs_shared_hold)
+        self.assertEqual(guide.last_device_time,10**12)
+
+    def test_forearm_twist_does_not_reset_steady_axis_hold(self):
+        guide=self.guide.limbs['left_forearm']
+        guide.pairs=[(np.array([1.,0.,0.,0.]),np.array([0.,1.,0.]))]
+        side=np.array([np.cos(np.pi/4),np.sin(np.pi/4),0.,0.])
+        for i in range(16):
+            angle=np.radians(i*5)
+            twist=np.array([np.cos(angle/2),0.,0.,np.sin(angle/2)])
+            q=multiply(side,twist)
+            self.guide._hold('left_forearm',guide,20+i*.04,20+i*.04,q,np.array([1.,0.,0.]),None)
+        self.assertEqual(len(guide.hold),16)
+        self.assertLess(guide.axis_travel_deg,.001)
+        self.assertGreater(guide.quaternion_rotation_deg,60.)
+        self.assertIn('twist ignored',guide.stability_reason)
+        # Swing of the bone axis still resets the current hold, keeping pose1.
+        swing=np.array([np.cos(np.radians(30)/2),np.sin(np.radians(30)/2),0.,0.])
+        q=multiply(swing,q)
+        self.guide._hold('left_forearm',guide,20.64,20.64,q,np.array([1.,0.,0.]),None)
+        self.assertEqual(len(guide.hold),1)
+        self.assertEqual(len(guide.pairs),1)
+        self.assertIn('axis moved',guide.stability_reason)
 
     def test_pose_reference_pictures_follow_each_limbs_current_hold(self):
         front = pose_reference("left_forearm", 0)

@@ -117,6 +117,7 @@ def open_log():
         "ax",
         "ay",
         "az",
+        "sample_monotonic_s", "received_monotonic_s", "pi_timestamp",
     ])
 
 
@@ -348,6 +349,7 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
                 host_time,
                 batch.rate_hz,
                 *fields,
+                item.get("host_aligned_time", sample_time_est), received, batch.pi_timestamp,
             ])
 
         if kind == 2:

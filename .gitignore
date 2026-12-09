@@ -6,6 +6,7 @@ rpi5/__pycache__/**
 wearable_data/**
 rpi5/wearable_data/**
 rpi5/assist-video/
+rpi5/sensor-diagnostics/*.json
 
 #ignore altium files
 pcb/wearable_v2/__Previews/**

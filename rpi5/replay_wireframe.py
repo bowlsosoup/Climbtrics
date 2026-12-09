@@ -5,14 +5,12 @@ from bisect import bisect_right
 import csv
 import json
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
-import tkinter as tk
-from tkinter import ttk
 
 from pose_layout import BODY_CONNECTIONS, BODY_JOINTS, TORSO
 from replay_imu import AccelerationPlots, AccelerationRecording
@@ -41,6 +39,10 @@ class Joint:
     forearm_length_jump: bool = False
     forearm_jump_reason: str = ""
     correction_accepted: bool = False
+    fused_position: tuple[float, float] | None = None
+    visibility: float | None = None
+    presence: float | None = None
+    fusion: dict = field(default_factory=dict)
 
     @property
     def long_distance(self):
@@ -179,6 +181,10 @@ def load_frames(path, *, acceleration=None):
                         forearm_length_jump=row.get(f"{name}_forearm_length_jump") == "1",
                         forearm_jump_reason=row.get(f"{name}_forearm_jump_reason") or "",
                         correction_accepted=row.get(f"{name}_correction_accepted") == "1",
+                        fused_position=point(row, f"{name}_fused"),
+                        visibility=optional_number(row.get(f"{name}_visibility")),
+                        presence=optional_number(row.get(f"{name}_presence")),
+                        fusion=json.loads(row.get(f"{name}_fusion_json") or "{}"),
                     )
             frames.append(Frame(
                 row.get("frame_number") or str(len(frames) + 1), elapsed, row["frame_label"],
@@ -329,6 +335,8 @@ def active_check(frame, joint, check):
 
 class WireframePlayer:
     def __init__(self, root, frames, width, height, *, imu_series=None, imu_phases=None):
+        import tkinter as tk
+        from tkinter import ttk
         self.root = root
         self.frames = frames
         self.imu_series = imu_series or {}
@@ -360,6 +368,7 @@ class WireframePlayer:
         self.show_averages = tk.BooleanVar(master=root, value=False)
         self.show_short_averages = tk.BooleanVar(master=root, value=False)
         self.show_predictions = tk.BooleanVar(master=root, value=False)
+        self.show_fused = tk.BooleanVar(master=root, value=False)
 
         root.columnconfigure(0, weight=1)
         root.columnconfigure(1, weight=1)
@@ -377,21 +386,21 @@ class WireframePlayer:
         columns = (
             "joint", "label", "long", "short", "last_good", "mode",
             "average_check", "last_good_check", "prediction", "imu_motion", "velocity",
-            "reason", "segments",
+            "reason", "segments", "visibility", "presence", "fusion_source", "fusion_decision",
         )
         self.table = ttk.Treeview(table_panel, columns=columns, show="headings", height=22)
         for column, title, column_width in zip(
             columns,
             ("Joint", "Result", "Long (px)", "Short (px)", "Last good (px)", "Mode / average",
-             "Average check (px)", "Last good check (px)", "Prediction check (px)", "IMU motion", "Tracking velocity x, y | speed (px/s)", "Rejection reason", "Segment lengths / limits (px)"),
-            (105, 105, 65, 65, 80, 95, 175, 175, 175, 85, 225, 270, 450),
+             "Average check (px)", "Last good check (px)", "Prediction check (px)", "IMU motion", "Tracking velocity x, y | speed (px/s)", "Rejection reason", "Segment lengths / limits (px)", "Visibility", "Presence", "Fusion source", "Fusion decision"),
+            (105, 105, 65, 65, 80, 95, 175, 175, 175, 85, 225, 270, 450, 85, 85, 145, 340),
         ):
             self.table.heading(column, text=title)
             self.table.column(column, width=column_width, stretch=False,
-                              anchor="w" if column in ("joint", "label", "mode") else "e")
+                              anchor="w" if column in ("joint", "label", "mode", "fusion_source", "fusion_decision") else "e")
         if self.single_average:
             self.table.configure(displaycolumns=(
-                "joint", "label", "reason", "segments", "mode", "long", "last_good", "prediction", "imu_motion", "velocity",
+                "joint", "label", "visibility", "presence", "fusion_source", "fusion_decision", "reason", "segments", "mode", "long", "last_good", "prediction", "imu_motion", "velocity",
             ))
             self.table.heading("long", text="Average (px)")
             self.table.heading("mode", text="Mode / reference")
@@ -458,6 +467,8 @@ class WireframePlayer:
             variable=self.show_predictions, command=self.draw_wireframe,
         )
         self.predictions_checkbox.pack(side="left", padx=(12, 0))
+        for title, variable in (("Fused points (cyan)", self.show_fused),):
+            ttk.Checkbutton(overlays, text=title, variable=variable, command=self.draw_wireframe).pack(side="left", padx=(8, 0))
         imu_button = ttk.Button(overlays, text="IMU acceleration", command=self.open_imu_plots)
         imu_button.pack(side="left", padx=(12, 0))
         if not any(self.imu_series.values()):
@@ -578,6 +589,10 @@ class WireframePlayer:
                 check.rejection_reason if check and check.rejection_reason else
                 "Not recorded; reprocess" if joint and joint.rejected else "",
                 segment_details(check),
+                f"{joint.visibility:.3f}" if joint and joint.visibility is not None else "—",
+                f"{joint.presence:.3f}" if joint and joint.presence is not None else "—",
+                joint.fusion.get("source", "—") if joint else "—",
+                joint.fusion.get("decision", "—") if joint else "—",
             ), tags=("jump",) if joint and joint.rejected else ())
         if not self.table.selection():
             default = next((name for name, joint in frame.joints.items() if joint.rejected), None)
@@ -605,6 +620,7 @@ class WireframePlayer:
         detail = f"{name.replace('_', ' ').title()} — {reason}\n{segment_details(check)}"
         if pairs:
             detail += f"\n{pairs}"
+        detail += f"\nVisibility: {joint.visibility} · Presence: {joint.presence} · Fused: {joint.fused_position}\nFusion: {json.dumps(joint.fusion, sort_keys=True)}"
         self.joint_detail.configure(text=detail)
 
     def draw_wireframe(self):
@@ -666,6 +682,14 @@ class WireframePlayer:
                     x, y-7, x+7, y, x, y+7, x-7, y, fill="", outline="#c084fc", width=2,
                 )
 
+        if self.show_fused.get():
+            fused = {name: canvas_point(joint.fused_position) for name, joint in frame.joints.items()
+                     if joint.fused_position is not None}
+            for a, b in BONES:
+                if a in fused and b in fused:
+                    self.canvas.create_line(*fused[a], *fused[b], fill="#35e5ee", width=3)
+            for x, y in fused.values():
+                self.canvas.create_oval(x-4, y-4, x+4, y+4, outline="#35e5ee", width=2)
         if self.show_predictions.get():
             for joint in frame.joints.values():
                 point = joint.check.predicted_position if joint.check else None
@@ -761,6 +785,7 @@ class WireframePlayer:
 
 
 def main():
+    import tkinter as tk
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file", type=Path)
     parser.add_argument("--width", type=int, default=640, help="original camera width in pixels")

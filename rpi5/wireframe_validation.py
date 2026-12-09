@@ -7,7 +7,7 @@ import numpy as np
 
 from pose_layout import BODY_INDICES, TORSO
 from pose_motion import JumpCheck
-from wireframe_calibration import ARMS, LEGS, BODY_SEGMENTS, StandingCalibration, torso_geometry, upright
+from wireframe_calibration import ARMS, LEGS, BODY_SEGMENTS, StandingCalibration, torso_geometry, upright, inside_torso
 
 HISTORY_WINDOW_S = 0.10
 LIMB_REACQUIRE_DELAY_S = 0.30
@@ -74,6 +74,7 @@ class WireframeValidator:
         self.arm_imu = arm_imu
         self.imu_modes = {}
         self.proportions = None
+        self.shared_standing_hold = None
         self.shoulder_width = None
         self.last_good_time = None
         self.last_good_center = None
@@ -99,6 +100,9 @@ class WireframeValidator:
         self._hip_order = 0
         self._hip_order_time = None
         self._arm_turn_until = float("-inf")
+        self.occluded_wrists = set()
+        self._wrist_recovery = {}
+        self._wrist_occlusion_time = None
 
     @property
     def calibrating(self):
@@ -115,6 +119,7 @@ class WireframeValidator:
 
     def _reset_tracking(self):
         self.proportions = None
+        self.shared_standing_hold = None
         self.shoulder_width = None
         self.last_good_time = None
         self.last_good_center = None
@@ -133,6 +138,9 @@ class WireframeValidator:
         self._hip_order = 0
         self._hip_order_time = None
         self._arm_turn_until = float("-inf")
+        self.occluded_wrists = set()
+        self._wrist_recovery = {}
+        self._wrist_occlusion_time = None
         for history in self._arm_velocities.values():
             history.clear()
         self._protected_arms.clear()
@@ -141,14 +149,15 @@ class WireframeValidator:
             lengths.clear()
         self.wireframes = Wireframes(raw=self.wireframes.raw)
 
-    def update(self, landmarks, pose_time, frame_time, width, height, *, imu_samples=None):
+    def update(self, landmarks, pose_time, frame_time, width, height, *, imu_samples=None, emg_rms=None, emg_scales=None):
         raw = self._camera_points(landmarks, width, height)
         self.wireframes.raw = raw
         self.detected_points = self._pixels(raw) if raw is not None else None
         imu_samples = imu_samples or {}
         stage = self.arm_imu.stage if self.arm_imu is not None else ""
         self._log_context = dict(pose_time=pose_time if landmarks else None, imu_samples=imu_samples,
-                                 imu_stage=stage, imu_repetitions=self.arm_imu.repetitions if self.arm_imu else None)
+                                 imu_stage=stage, imu_repetitions=self.arm_imu.repetitions if self.arm_imu else None,
+                                 emg_rms=emg_rms, emg_scales=emg_scales, image_size=(width, height))
         self._average(frame_time)
         if self.calibrating:
             calibration = self._calibration.observe(
@@ -157,6 +166,9 @@ class WireframeValidator:
             if calibration is None:
                 return self._hide(frame_time, "bad" if landmarks else "null")
             self.proportions, self.shoulder_width = calibration
+            self.shared_standing_hold = dict(pose_time=pose_time, started=self._calibration.started,
+                                             points=raw.copy(), landmarks=tuple(landmarks),
+                                             imu_samples={name:list(packets) for name,packets in imu_samples.items()})
             if self.arm_imu is not None and self.arm_imu.guiding:
                 return self._hide(frame_time, "bad")
             return self._seed(raw, pose_time, frame_time)
@@ -182,7 +194,11 @@ class WireframeValidator:
         if torso_scale is not None:
             torso_ready = self._recovery_consistent("torso", raw, pose_time, TORSO, torso_scale)
         else:
-            self._recovery_candidates.clear()
+            # Elbow-only recovery validates its shoulder/upper-arm geometry
+            # independently; an occluded torso-width mismatch must not erase it.
+            for key in list(self._recovery_candidates):
+                if not key.startswith("occluded_elbow"):
+                    self._recovery_candidates.pop(key, None)
         if self._lost:
             geometry_ok = torso_scale is not None and self._recovery_geometry(raw, BODY_INDICES, torso_scale)
             pose_ready = geometry_ok and self._recovery_consistent(
@@ -212,11 +228,25 @@ class WireframeValidator:
         self._bound_proportions(prediction)
         self.wireframes.prediction = prediction
         rejected, checks, distances = self._filter(raw, prediction, moving)
+        wrist_returns = self._update_wrist_occlusion(landmarks, raw, rejected)
+        for wrist in wrist_returns:
+            rejected[wrist] = False
+            checks[wrist].camera_reacquired = True
+            checks[wrist].prediction_rejected = False
+            checks[wrist].rejection_reason = ""
         forearms = self._filter_forearms(raw, prediction, rejected, checks, frame_time)
         self._reject_long_segments(raw, prediction, rejected, checks, forearms)
         recovered = self._reacquire_limbs(
             raw, rejected, checks, forearms, pose_time, torso_scale if torso_ready else None,
         )
+        recovered.update(self._reacquire_occluded_elbows(raw, rejected, checks, pose_time))
+        for wrist in self.occluded_wrists:
+            rejected[wrist] = True
+            checks[wrist].prediction_rejected = True
+            checks[wrist].rejection_reason = "occluded wrist: short extension disabled; awaiting IMU or reliable camera"
+            if wrist in forearms:
+                forearms[wrist].accepted = False
+                forearms[wrist].corrected_wrist = None
         velocity[list(recovered)] = 0
         if np.count_nonzero(rejected) > len(BODY_INDICES) / 2:
             self._record(frame_time, "bad", rejected, checks, distances, forearms)
@@ -236,6 +266,16 @@ class WireframeValidator:
             if forearm.accepted:
                 smooth[wrist] = forearm.corrected_wrist
 
+        for _, elbow, wrist in ARMS:
+            if wrist in self.occluded_wrists and inside_torso(raw, raw[wrist]):
+                side = "left" if wrist == 15 else "right"
+                limit = MAX_SEGMENT_LENGTH_RATIO * self.proportions[f"{side}_forearm"] * self.shoulder_width / self.proportions["shoulder_width"]
+                if np.linalg.norm(raw[wrist] - smooth[elbow]) <= limit:
+                    # A plausible short point is display evidence, not a measured
+                    # velocity, learned length, or last-good prediction anchor.
+                    smooth[wrist] = raw[wrist]
+                    checks[wrist].display_position = tuple(raw[wrist])
+                    checks[wrist].rejection_reason = "occluded wrist: plausible raw display only; no extension"
         bounded = self._bound_proportions(smooth, checks)
         for index in bounded:
             rejected[index] = True
@@ -343,7 +383,9 @@ class WireframeValidator:
     def _recovery_consistent(self, key, raw, pose_time, indices, scale):
         center = np.mean(raw[list(TORSO)], axis=0)
         normalized = (raw[list(indices)] - center) / scale
-        history = self._recovery_candidates.setdefault(key, deque(maxlen=RECOVERY_FRAMES))
+        history = self._recovery_candidates.setdefault(key, deque(maxlen=32))
+        while history and pose_time - history[0][0] > max(.30, 2 * RECOVERY_MIN_SPAN_S):
+            history.popleft()
         if history and (not 0 < pose_time - history[-1][0] <= RECOVERY_MAX_GAP_S
                         or any(np.max(np.linalg.norm(normalized - before, axis=1)) > RECOVERY_SHAPE_TOLERANCE
                                for _, before in history)):
@@ -380,6 +422,31 @@ class WireframeValidator:
             good[selected] = False
         if self.wireframes.average is not None:
             self.wireframes.average[selected] = np.nan
+
+    def _reacquire_occluded_elbows(self, raw, rejected, checks, pose_time):
+        """An occluded wrist must not prevent a plausible elbow from recovering."""
+        recovered = set()
+        for root, elbow, wrist in ARMS:
+            key = f"occluded_elbow{elbow}"
+            anchor = self.wireframes.last_good
+            separated = (anchor is not None and
+                         np.linalg.norm(raw[elbow] - anchor[elbow]) > .3 * self.shoulder_width)
+            stale = rejected[elbow] and pose_time - self._joint_good_times[elbow] >= LIMB_REACQUIRE_DELAY_S
+            eligible = (wrist in self.occluded_wrists and (stale or separated)
+                        and not rejected[root]
+                        and self._recovery_geometry(raw, (elbow,), self.shoulder_width))
+            if not eligible:
+                self._recovery_candidates.pop(key, None)
+                continue
+            if self._recovery_consistent(key, raw, pose_time, (root, elbow), self.shoulder_width):
+                self._clear_joint_history((elbow,))
+                rejected[elbow] = False
+                checks[elbow].camera_reacquired = True
+                checks[elbow].prediction_rejected = False
+                checks[elbow].rejection_reason = ""
+                recovered.add(elbow)
+                self._recovery_candidates.pop(key, None)
+        return recovered
 
     def _reacquire_limbs(self, raw, rejected, checks, forearms, pose_time, scale):
         recovered = set()
@@ -643,6 +710,40 @@ class WireframeValidator:
                     forearms[b].jump = True
                     forearms[b].reason = "long"
 
+    def _update_wrist_occlusion(self, landmarks, raw, rejected):
+        """Hide uncertain wrist measurements immediately; require four stable returns."""
+        returned = set()
+        stamp = self._last_pose_time
+        if (stamp is not None and self._wrist_occlusion_time is not None
+                and not 0 < stamp - self._wrist_occlusion_time <= RECOVERY_MAX_GAP_S):
+            self._wrist_recovery.clear()
+        self._wrist_occlusion_time = stamp
+        for _, elbow, wrist in ARMS:
+            lm = landmarks[wrist]
+            confidence = min(float(getattr(lm, "visibility", 1.) or 0.),
+                             float(getattr(lm, "presence", 1.) or 0.))
+            if confidence < .65:
+                self.occluded_wrists.add(wrist)
+                self._wrist_recovery.pop(wrist, None)
+            elif wrist in self.occluded_wrists:
+                previous, count = self._wrist_recovery.get(wrist, (None, 0))
+                side = "left" if wrist == 15 else "right"
+                _, _, span, _ = torso_geometry(raw)
+                expected = self.proportions[f"{side}_forearm"] * span
+                length = np.linalg.norm(raw[wrist] - raw[elbow])
+                # Recovery cannot require proximity to the old held wrist: that
+                # would permanently reject a real movement made during occlusion.
+                plausible = (confidence >= .75 and not rejected[elbow]
+                             and np.all(np.isfinite(raw[wrist])) and 0 < length <= 1.5 * expected)
+                consistent = previous is None or np.linalg.norm(raw[wrist] - previous) <= .3 * self.shoulder_width
+                count = count + 1 if plausible and consistent else 0
+                self._wrist_recovery[wrist] = (raw[wrist].copy(), count)
+                if count >= 4:
+                    self.occluded_wrists.remove(wrist)
+                    self._wrist_recovery.pop(wrist, None)
+                    returned.add(wrist)
+        return returned
+
     def _filter_forearms(self, raw, prediction, rejected, checks, frame_time):
         forearms = {}
         _, _, torso_span, _ = torso_geometry(raw)
@@ -663,7 +764,7 @@ class WireframeValidator:
             corrected = None
             reason = ""
             extended = None
-            if 0 < length < SHORT_FOREARM_FRACTION * expected:
+            if wrist not in self.occluded_wrists and 0 < length < SHORT_FOREARM_FRACTION * expected:
                 extended = raw[elbow] + ray * (expected / length)
                 checks[wrist].comparison_position = tuple(extended)
             # When either frame has a short version, use every available pair
@@ -737,7 +838,11 @@ class WireframeValidator:
             self._smooth_history and not 0 < pose_time - self._smooth_history[-1][0] <= PREDICTION_HORIZON_S
         ):
             self._smooth_history.clear()
-        self._smooth_history.append((pose_time, smooth))
+        state = smooth.copy()
+        if self.wireframes.prediction is not None:
+            for wrist in self.occluded_wrists:
+                state[wrist] = self.wireframes.prediction[wrist]
+        self._smooth_history.append((pose_time, state))
         self.wireframes.smooth = smooth
         self.approved_points = self._pixels(smooth)
         self._lost = False

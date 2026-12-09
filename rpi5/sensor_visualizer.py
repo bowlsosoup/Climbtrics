@@ -18,10 +18,10 @@ from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS
 # supply a BLE address, as in main.py; RFCOMM ports are no longer used.
 BT_DEVICES = {
     "climbtrics-imu-1": None,
-    # "climbtrics-imu-2": None,
-    #"climbtrics-imu-3": None,
-    # "climbtrics-imu-4": None,
-    # "climbtrics-imu-5": None,
+    "climbtrics-imu-2": None,
+    "climbtrics-imu-3": None,
+    "climbtrics-imu-4": None,
+    "climbtrics-imu-5": None,
 }
 
 DEVICE = next(iter(BT_DEVICES))

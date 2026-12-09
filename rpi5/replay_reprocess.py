@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from arm_acceleration import ArmAcceleration, FOREARM_IMUS
+from arm_acceleration import ArmAcceleration
 from pose_layout import BODY_JOINTS
-from wireframe_csv import WireframeCSV
+from wireframe_csv import WireframeCSV, IMU_LOG_DEVICES, EMG_LIMBS
 from wireframe_validation import HISTORY_WINDOW_S, WireframeValidator
 
 
@@ -18,7 +18,9 @@ def recorded_landmarks(row, width, height):
         x, y = row.get(f"{joint}_x"), row.get(f"{joint}_y")
         if not x or not y:
             return ()
-        points[index] = SimpleNamespace(x=float(x) / width, y=float(y) / height)
+        points[index] = SimpleNamespace(x=float(x) / width, y=float(y) / height,
+                                        visibility=float(row.get(f"{joint}_visibility") or 1),
+                                        presence=float(row.get(f"{joint}_presence") or 1))
     return points
 
 
@@ -28,7 +30,7 @@ def recorded_imu(row):
             {**packet, "clock_ready": True, "accel": packet["accel_m_s2"]}
             for packet in json.loads(row.get(f"imu{device}_samples_json") or "[]")
         ]
-        for device, limb in enumerate(FOREARM_IMUS, 1)
+        for device, limb in IMU_LOG_DEVICES.items()
     }
 
 
@@ -67,7 +69,11 @@ def reprocess_recording(source, destination, width, height):
                 previous_stage = stage
                 samples = recorded_imu(row)
                 landmarks = recorded_landmarks(row, width, height)
-                validator.update(landmarks, pose_time, stamp, width, height, imu_samples=samples)
+                validator.update(landmarks, pose_time, stamp, width, height, imu_samples=samples,
+                                 emg_rms={limb: float(row[f"{limb}_emg_rms"]) for limb in EMG_LIMBS
+                                          if row.get(f"{limb}_emg_rms")},
+                                 emg_scales={limb: float(row[f"{limb}_emg_scale"]) for limb in EMG_LIMBS
+                                             if row.get(f"{limb}_emg_scale")})
                 saw_ready |= arm_imu.ready
                 if pending:
                     previous = pending.pop()
@@ -83,7 +89,9 @@ def reprocess_recording(source, destination, width, height):
                 output.write(frame, *args, **{
                     **diagnostics,
                     "pose_time": pose_time if landmarks else None,
-                    "imu_samples": samples,
+                    "imu_samples": samples, "landmarks": landmarks,
+                    "emg_rms": {limb: float(row[f"{limb}_emg_rms"]) for limb in EMG_LIMBS if row.get(f"{limb}_emg_rms")},
+                    "emg_scales": {limb: float(row[f"{limb}_emg_scale"]) for limb in EMG_LIMBS if row.get(f"{limb}_emg_scale")},
                 })
         if previous is None:
             raise ValueError("The recording has no frames to reprocess.")
