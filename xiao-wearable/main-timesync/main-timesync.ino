@@ -20,7 +20,7 @@
 #endif
 
 // Set uniquely to climbtrics-imu-1 through climbtrics-imu-5 before each upload.
-#define DEV_NAME "climbtrics-imu-5"
+#define DEV_NAME "climbtrics-imu-4"
 #define SEMG_GPIO_PIN 4
 
 #define SAMPLE_SEMG_F 50
@@ -41,8 +41,21 @@ constexpr int DEBUG_LED = 21;
 constexpr bool MATCH_WORKING_GPIO9 = true;
 constexpr int WORKING_GPIO9_PIN = 9;
 
-//MMC Magnetometer address binary 0b0110000
-uint8_t magAddress = 0x30;
+// MMC5983MA magnetometer register interface (7-bit I2C address 0b0110000 = 0x30).
+constexpr uint8_t MAG_I2C_ADDR = 0x30;
+constexpr uint8_t MAG_PRODUCT_ID_REG = 0x2F;
+constexpr uint8_t MAG_EXPECTED_ID = 0x30;
+constexpr uint8_t MAG_XOUT0 = 0x00;
+constexpr uint8_t MAG_STATUS_REG = 0x08;
+constexpr uint8_t MAG_MEAS_DONE = 1 << 0;
+constexpr uint8_t MAG_AUTO_SET_RESET = 1 << 5;
+constexpr uint8_t MAG_BW_200_HZ = 0b01;
+constexpr uint8_t MAG_CONTINUOUS_200_HZ = (1 << 3) | 0b110;
+constexpr float MAG_UT_PER_COUNT = 100.0f / 16384.0f;
+constexpr int32_t MAG_ZERO_COUNT = 131072;
+constexpr uint8_t MAG_CTRL0 = 0x09;
+constexpr uint8_t MAG_CTRL1 = 0x0A;
+constexpr uint8_t MAG_CTRL2 = 0x0B;
 
 // LSM6-family register interface matching the known-working test sketch.
 constexpr uint8_t IMU_WHO_AM_I = 0x0F;
@@ -52,7 +65,7 @@ constexpr uint8_t IMU_CTRL3_C = 0x12;
 constexpr uint8_t IMU_OUTX_L_G = 0x22;
 // LSM6DSO32: CTRL1_XL=0x40 selects 104 Hz and +/-4 g.
 // CTRL2_G=0x40 selects 104 Hz and +/-250 dps.
-constexpr float ACCEL_G_PER_COUNT = 0.000122f;
+float accelGPerCount = 0.000122f; // Resolved during stationary startup calibration.
 constexpr float GYRO_DPS_PER_COUNT = 0.00875f;
 
 // Software fusion/sample frequency; batch transmissions occur at F / batch size.
@@ -78,6 +91,16 @@ constexpr uint64_t sampleImuT = 1'000'000 / SAMPLE_IMU_F;
 // Raw acceleration transmitted below is untouched by these corrections.
 constexpr float ACCEL_BIAS[3] = {};
 constexpr float ACCEL_SCALE[3] = {1.0f, 1.0f, 1.0f};
+// Calibrate these values in the assembled device. Apply the correction in the
+// magnetometer frame, then map its axes and signs into the IMU frame.
+constexpr float MAG_BIAS_UT[3] = {};
+constexpr float MAG_CORRECTION[3][3] = {
+  {1.0f, 0.0f, 0.0f},
+  {0.0f, 1.0f, 0.0f},
+  {0.0f, 0.0f, 1.0f},
+};
+constexpr uint8_t MAG_AXIS_FOR_IMU[3] = {0, 1, 2};
+constexpr float MAG_SIGN_FOR_IMU[3] = {1.0f, 1.0f, 1.0f};
 float gyroBias[3] = {}; // Estimated at boot while sensor is stationary (deg/s).
 
 struct SemgSampleBatch {
@@ -87,7 +110,7 @@ struct SemgSampleBatch {
 };
 
 struct ImuSample {
-  float quaternion[4];   // W, X, Y, Z, Mahony 6-axis orientation
+  float quaternion[4];   // W, X, Y, Z, NXP 9-axis orientation
   float acceleration[3]; // Raw sensor X, Y, Z, m/s^2, INCLUDING gravity
 };
 
@@ -114,10 +137,11 @@ std::atomic<IndicationResult> indicationResult{IndicationResult::Pending};
 #endif
 std::atomic<bool> restartAdvertising{false};
 std::atomic<uint32_t> bleSession{0};
-Adafruit_Mahony filter; // Accelerometer + gyroscope; yaw may drift
+Adafruit_NXPSensorFusion filter;
+bool readMag(float magUt[3]);
 // Diagnostics: 2-second counters let us distinguish acquisition, fusion,
 // queueing and BLE transmission failures without relying on a plot.
-std::atomic<uint32_t> imuReadOk{0}, imuReadFail{0}, imuDtReject{0};
+std::atomic<uint32_t> imuReadOk{0}, imuReadFail{0}, magReadFail{0};
 std::atomic<uint32_t> imuQuatReject{0}, imuBatchQueued{0}, imuBatchSent{0};
 std::atomic<uint32_t> imuTimerTicks{0};
 
@@ -339,7 +363,7 @@ bool bleWritePacket(BLECharacteristic* tx, uint32_t session, uint8_t* packet, si
     if (!txSucceeded.load()) {
       // A failed single-chunk write leaves no partial frame. Keep the link
       // for the next fresh batch. A fragmented write may need a new decoder.
-      if (chunk != length && bleSession.load() == session && subscribedTx() == tx) {
+      if (chunk != length && bleSession.load() == session && subscribedTx() != tx) {
         Serial.println("[BLE] Fragmented telemetry send failed; restarting stream");
         bleServer->disconnect(connection);
       }
@@ -460,7 +484,6 @@ void sampleImuCode(void*) {
   ImuSampleBatch batch = {};
   size_t sampleI = 0;
   uint32_t nextBatchI = 0;
-  int64_t lastImuUpdateUs = 0;
   for (;;) {
     // Skip stale notifications instead of fabricating historical readings.
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
@@ -478,23 +501,20 @@ void sampleImuCode(void*) {
     }
     ++imuReadOk;
     const int64_t timestamp = esp_timer_get_time();
-    // Adafruit Mahony 6-axis fusion. Gyro in degrees/s; acceleration in
-    // m/s^2 (normalized internally). Use actual elapsed time, not assumed 10ms.
-    const float dt = lastImuUpdateUs == 0
-        ? (1.0f / SAMPLE_IMU_F)
-        : (timestamp - lastImuUpdateUs) * 1.0e-6f;
-    lastImuUpdateUs = timestamp;
-    if (dt <= 0.0f || dt > 0.1f) {
-      ++imuDtReject;
-      // Skip large gaps rather than integrating an invalid orientation step.
+    float magUt[3];
+    if (!readMag(magUt)) {
+      ++magReadFail;
       continue;
     }
-    filter.updateIMU(gyroDps[0] - gyroBias[0],
-                     gyroDps[1] - gyroBias[1],
-                     gyroDps[2] - gyroBias[2],
-                     (a[0] - ACCEL_BIAS[0]) * ACCEL_SCALE[0],
-                     (a[1] - ACCEL_BIAS[1]) * ACCEL_SCALE[1],
-                     (a[2] - ACCEL_BIAS[2]) * ACCEL_SCALE[2], dt);
+
+    // NXP uses a fixed timestep set by begin(). Inputs are deg/s, g and uT.
+    filter.update(gyroDps[0] - gyroBias[0],
+                  gyroDps[1] - gyroBias[1],
+                  gyroDps[2] - gyroBias[2],
+                  (a[0] - ACCEL_BIAS[0]) * ACCEL_SCALE[0] / GRAVITY_M_S2,
+                  (a[1] - ACCEL_BIAS[1]) * ACCEL_SCALE[1] / GRAVITY_M_S2,
+                  (a[2] - ACCEL_BIAS[2]) * ACCEL_SCALE[2] / GRAVITY_M_S2,
+                  magUt[0], magUt[1], magUt[2]);
 
     filter.getQuaternion(&sample.quaternion[0], &sample.quaternion[1],
                          &sample.quaternion[2], &sample.quaternion[3]);
@@ -574,6 +594,65 @@ void cleanupStartup() {
   BLEDevice::deinit();
 }
 
+// Shared I2C initialization and bus sweep helper for magnetometer and IMU.
+bool i2cInitialized = false;
+
+bool initI2C() {
+  if (i2cInitialized) return true;
+  // Start at 10kHz like the known-working sketch, then move to 100kHz
+  // once sensors are verified.
+  const bool wireOk = Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 10000);
+  Serial.printf("[I2C] Wire.begin(GPIO%d, GPIO%d)=%d\n", I2C_SDA_PIN, I2C_SCL_PIN, wireOk);
+  if (!wireOk) return false;
+  Wire.setTimeOut(50);
+  i2cInitialized = true;
+  return true;
+}
+
+const char* identifyI2CAddress(uint8_t addr) {
+  switch (addr) {
+    case 0x30: return "MMC5983MA / MMC5603NJ magnetometer";
+    case 0x6A:
+    case 0x6B: return "LSM6-family IMU";
+    case 0x0C: return "AK09918 / AK8963 magnetometer";
+    case 0x0D: return "QMC5883L magnetometer";
+    case 0x10:
+    case 0x11:
+    case 0x12:
+    case 0x13: return "BMM150 magnetometer";
+    case 0x1C:
+    case 0x1E: return "LIS3MDL / HMC5883L magnetometer";
+    default:   return "Unknown I2C device";
+  }
+}
+
+size_t scanI2CBus(uint8_t* foundAddrs, size_t maxFound) {
+  size_t foundCount = 0;
+  bool sawBusTimeout = false;
+  Serial.println("[I2C SCAN] Sweeping 7-bit addresses 0x01..0x7F...");
+  for (uint8_t addr = 0x01; addr <= 0x7F; ++addr) {
+    Wire.beginTransmission(addr);
+    const uint8_t err = Wire.endTransmission(true);
+    if (err == 0) {
+      Serial.printf("[I2C SCAN] ACK at 0x%02X (%s)\n", addr, identifyI2CAddress(addr));
+      if (foundCount < maxFound) {
+        foundAddrs[foundCount] = addr;
+      }
+      ++foundCount;
+    } else if (err == 5 && !sawBusTimeout) {
+      sawBusTimeout = true;
+      Serial.printf("[I2C SCAN] Bus timeout at 0x%02X (check SDA/SCL pull-ups or stuck line)\n", addr);
+    }
+  }
+  if (foundCount == 0) {
+    Serial.println("[I2C SCAN] No I2C devices responded anywhere on 0x01..0x7F");
+  } else {
+    Serial.printf("[I2C SCAN] Sweep complete: %u device(s) responded\n",
+                  static_cast<unsigned>(foundCount));
+  }
+  return foundCount;
+}
+
 // Raw-register I2C driver adapted from the tested sketch_nov22a.ino.
 // Avoids failing Adafruit_LSM6DSO32::begin_I2C() chip-ID checks on a board
 // whose exact LSM6-family variant has not yet been confirmed.
@@ -606,18 +685,13 @@ bool readImu(float accelMps2[3], float gyroDps[3]) {
   if (!imuReadRegisters(IMU_OUTX_L_G, bytes, sizeof(bytes))) return false;
   for (int i = 0; i < 3; ++i) {
     gyroDps[i] = imuSigned16(bytes + i * 2) * GYRO_DPS_PER_COUNT;
-    accelMps2[i] = imuSigned16(bytes + 6 + i * 2) * ACCEL_G_PER_COUNT * GRAVITY_M_S2;
+    accelMps2[i] = imuSigned16(bytes + 6 + i * 2) * accelGPerCount * GRAVITY_M_S2;
   }
   return true;
 }
 
 bool beginImu() {
-  // Start at 10kHz like the known-working sketch, then move to 100kHz
-  // for the 100Hz sampling loop (10kHz is too slow for 12-byte reads).
-  const bool wireOk = Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 10000);
-  Serial.printf("[IMU] Wire.begin(GPIO%d, GPIO%d)=%d\n", I2C_SDA_PIN, I2C_SCL_PIN, wireOk);
-  if (!wireOk) return false;
-  Wire.setTimeOut(50);
+  if (!initI2C()) return false;
   for (int attempt = 1; attempt <= 10; ++attempt) {
     constexpr uint8_t addresses[] = {0x6A, 0x6B};
     for (uint8_t addr : addresses) {
@@ -641,7 +715,7 @@ bool beginImu() {
       }
       imuWhoAmI = id;
       Wire.setClock(100000);
-      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104Hz +/-4g +/-250dps\n", addr, id);
+      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104Hz +/-250dps\n", addr, id);
       return true;
     }
     imuAddress = 0;
@@ -652,37 +726,111 @@ bool beginImu() {
   return false;
 }
 
-uint8_t magWhoAmI = 0;
+// Raw-register I2C driver for MMC5983MA 3-axis magnetometer.
+uint8_t magAddress = 0;
+uint8_t magProductId = 0;
+
+bool magReadRegisters(uint8_t firstReg, uint8_t* data, size_t count) {
+  if (magAddress == 0) return false;
+  // Try standard repeated-START first, then fall back to STOP + START.
+  Wire.beginTransmission(magAddress);
+  Wire.write(firstReg);
+  if (Wire.endTransmission(false) != 0) {
+    Wire.beginTransmission(magAddress);
+    Wire.write(firstReg);
+    if (Wire.endTransmission(true) != 0) return false;
+  }
+  return Wire.requestFrom(magAddress, count) == count &&
+         Wire.readBytes(data, count) == count;
+}
+
+bool magWriteRegister(uint8_t reg, uint8_t value) {
+  if (magAddress == 0) return false;
+  Wire.beginTransmission(magAddress);
+  Wire.write(reg);
+  Wire.write(value);
+  return Wire.endTransmission() == 0;
+}
+
+bool readMag(float magUt[3]) {
+  uint8_t status = 0;
+  if (!magReadRegisters(MAG_STATUS_REG, &status, 1) || !(status & MAG_MEAS_DONE))
+    return false;
+  uint8_t bytes[7];
+  if (!magReadRegisters(MAG_XOUT0, bytes, sizeof(bytes))) return false;
+  if (!magWriteRegister(MAG_STATUS_REG, MAG_MEAS_DONE)) return false;
+
+  float centered[3];
+  for (int axis = 0; axis < 3; ++axis) {
+    const int32_t counts = (int32_t(bytes[2 * axis]) << 10) |
+                           (int32_t(bytes[2 * axis + 1]) << 2) |
+                           ((bytes[6] >> (6 - 2 * axis)) & 0x03);
+    centered[axis] = (counts - MAG_ZERO_COUNT) * MAG_UT_PER_COUNT -
+                     MAG_BIAS_UT[axis];
+  }
+
+  for (int axis = 0; axis < 3; ++axis) {
+    const float* row = MAG_CORRECTION[MAG_AXIS_FOR_IMU[axis]];
+    magUt[axis] = MAG_SIGN_FOR_IMU[axis] *
+                  (row[0] * centered[0] + row[1] * centered[1] +
+                   row[2] * centered[2]);
+  }
+  return true;
+}
 
 bool beginMag() {
-  // Start at 10kHz like the known-working sketch, then move to 100kHz
-  // for the 100Hz sampling loop (10kHz is too slow for 12-byte reads).
-  const bool wireOk1 = Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, 10000);
-  Serial.printf("[Mag] Wire.begin(GPIO%d, GPIO%d)=%d\n", I2C_SDA_PIN, I2C_SCL_PIN, wireOk1);
-  if (!wireOk1) return false;
-  Wire.setTimeOut(50);
-  for (int attempt = 1; attempt <= 10; ++attempt) {
-    uint8_t addr = 0;
-    magAddress = addr;
-    uint8_t id = 0;
-    // if (!imuReadRegisters(IMU_WHO_AM_I, &id, 1)) {
-    //   Serial.printf("[IMU] No I2C response at 0x%02X (attempt %d)\n", addr, attempt);
-    //   continue;
-    // }
-    Serial.printf("[Mag] I2C 0x%02X WHO_AM_I=0x%02X\n", addr, id);
-    // Known-working diagnostic accepts this family of chip IDs.
-    if (id != 0x30) {
-      Serial.printf("[Mag] Unsupported WHO_AM_I 0x%02X at 0x%02X\n", id, addr);
-      continue;
+  if (!initI2C()) return false;
+
+  uint8_t scannedAddrs[16] = {};
+  const size_t scannedCount = scanI2CBus(scannedAddrs, 16);
+
+  // Build candidate list: always try 0x30 first, then any non-IMU address seen on the bus.
+  uint8_t candidates[17] = {MAG_I2C_ADDR};
+  size_t candidateCount = 1;
+  for (size_t i = 0; i < scannedCount && i < 16; ++i) {
+    const uint8_t addr = scannedAddrs[i];
+    if (addr == MAG_I2C_ADDR || addr == 0x6A || addr == 0x6B) continue;
+    candidates[candidateCount++] = addr;
+  }
+
+  for (int attempt = 1; attempt <= 5; ++attempt) {
+    for (size_t c = 0; c < candidateCount; ++c) {
+      const uint8_t addr = candidates[c];
+      magAddress = addr;
+      uint8_t id = 0;
+      if (!magReadRegisters(MAG_PRODUCT_ID_REG, &id, 1)) {
+        Serial.printf("[MAG] No register read response at 0x%02X (attempt %d)\n", addr, attempt);
+        continue;
+      }
+      Serial.printf("[MAG] I2C 0x%02X Product_ID1 (0x2F)=0x%02X\n", addr, id);
+      if (id == MAG_EXPECTED_ID) {
+        Wire.setClock(100000);
+        if (!magWriteRegister(MAG_CTRL2, 0) ||
+            !magWriteRegister(MAG_CTRL1, MAG_BW_200_HZ) ||
+            !magWriteRegister(MAG_STATUS_REG, MAG_MEAS_DONE) ||
+            !magWriteRegister(MAG_CTRL0, MAG_AUTO_SET_RESET) ||
+            !magWriteRegister(MAG_CTRL2, MAG_CONTINUOUS_200_HZ)) {
+          Serial.println("[MAG] Continuous mode configuration failed");
+          continue;
+        }
+        delay(20);
+        float magUt[3];
+        if (!readMag(magUt)) {
+          Serial.println("[MAG] No magnetic measurement after configuration");
+          continue;
+        }
+        magProductId = id;
+        Serial.printf("[MAG] Initial field (uT): %.1f, %.1f, %.1f\n",
+                      magUt[0], magUt[1], magUt[2]);
+        Serial.printf("[MAG] Found MMC5983MA at address=0x%02X Product_ID1=0x%02X\n",
+                      magAddress, magProductId);
+        return true;
+      }
+      Serial.printf("[MAG] Unexpected Product_ID1 0x%02X at 0x%02X (expected 0x%02X)\n",
+                    id, addr, MAG_EXPECTED_ID);
     }
-
-    magWhoAmI = id;
-    Wire.setClock(100000);
-    Serial.printf("[Mag] configured address=0x%02X ID=0x%02X, 104Hz +/-4g +/-250dps\n", addr, id);
-    return true;
-
     magAddress = 0;
-    Serial.printf("[Mag] init retry %d/10\n", attempt);
+    Serial.printf("[MAG] init retry %d/5\n", attempt);
     delay(200);
   }
   magAddress = 0;
@@ -716,7 +864,19 @@ void setup() {
   analogSetPinAttenuation(SEMG_GPIO_PIN, ADC_11db);
   Serial.println("[BOOT] starting merged Climbtrics firmware");
   Serial.printf("[BOOT] GPIO8=HIGH GPIO9=%s\n", MATCH_WORKING_GPIO9 ? "LOW" : "unchanged");
+
 #if !SAMPLE_IMU_READ_PLACEHOLDER
+  delay(100);
+  Serial.println("[MAG] Sweeping I2C bus and probing magnetometer...");
+  if (!beginMag()) {
+    Serial.println("[MAG] NXP fusion requires a working MMC5983MA");
+    error();
+    return;
+  } else {
+    Serial.printf("[MAG] Magnetometer ready (addr=0x%02X, ID=0x%02X)\n",
+                  magAddress, magProductId);
+  }
+
   Serial.println("[IMU] Probing LSM6-family IMU at 0x6A / 0x6B...");
 
   delay(100);
@@ -729,6 +889,7 @@ void setup() {
   Serial.println("[IMU] Hold still for gyro bias calibration (2 seconds)...");
   delay(2000);
   constexpr size_t CALIBRATION_SAMPLES = 200;
+  float gravitySum = 0;
   for (size_t i = 0; i < CALIBRATION_SAMPLES; ++i) {
     float accel[3], gyro[3];
     if (!readImu(accel, gyro)) {
@@ -736,6 +897,7 @@ void setup() {
       error();
       return;
     }
+    gravitySum += sqrtf(accel[0]*accel[0] + accel[1]*accel[1] + accel[2]*accel[2]);
     gyroBias[0] += gyro[0];
     gyroBias[1] += gyro[1];
     gyroBias[2] += gyro[2];
@@ -744,16 +906,21 @@ void setup() {
   for (float &bias : gyroBias) bias /= CALIBRATION_SAMPLES;
   Serial.printf("[IMU] gyro bias deg/s: %.5f, %.5f, %.5f\n",
                 gyroBias[0], gyroBias[1], gyroBias[2]);
-  // Check the acceleration scale against gravity while the wearable is still.
-  float accelNow[3], gyroNow[3];
-  if (readImu(accelNow, gyroNow)) {
-    const float gravityG = sqrtf(accelNow[0]*accelNow[0] +
-                                 accelNow[1]*accelNow[1] +
-                                 accelNow[2]*accelNow[2]) / GRAVITY_M_S2;
-    Serial.printf("[IMU] stationary acceleration magnitude: %.3fg (expected ~1g)\n", gravityG);
+  // The accepted IMUs share register addresses. FS_XL=00 gives +/-4 g
+  // on the DSO32 and +/-2 g on standard-range variants. At rest the
+  // latter reads about 2 g using the provisional DSO32 sensitivity.
+  float gravityG = gravitySum / (CALIBRATION_SAMPLES * GRAVITY_M_S2);
+  if (gravityG >= 1.8f && gravityG <= 2.2f) {
+    accelGPerCount *= 0.5f;
+    gravityG *= 0.5f;
   }
+  if (fabsf(gravityG - 1.0f) > 0.1f) {
+    Serial.printf("[IMU] Unexpected stationary reading %.3f g. Hold still and restart.\n", gravityG);
+    return;
+  }
+  Serial.printf("[IMU] Stationary %.3f g, sensitivity %.6f g/count\n", gravityG, accelGPerCount);
   filter.begin(SAMPLE_IMU_F);
-  Serial.println("[IMU] Mahony 6-axis fusion initialized (no magnetometer)");
+  Serial.println("[IMU] NXP 9-axis fusion initialized");
 #endif
   if (!startBle()) {
     BLEDevice::deinit();
@@ -824,12 +991,12 @@ void loop() {
       indicateSubscribed.load(),
       (unsigned long)bleSession.load()
     );
-    Serial.printf("[IMU] timer=%lu read_ok=%lu read_fail=%lu dt_skip=%lu "
+    Serial.printf("[IMU] timer=%lu read_ok=%lu read_fail=%lu mag_fail=%lu "
                   "bad_q=%lu batches_queued=%lu batches_ble=%lu\n",
                   (unsigned long)imuTimerTicks.load(),
                   (unsigned long)imuReadOk.load(),
                   (unsigned long)imuReadFail.load(),
-                  (unsigned long)imuDtReject.load(),
+                  (unsigned long)magReadFail.load(),
                   (unsigned long)imuQuatReject.load(),
                   (unsigned long)imuBatchQueued.load(),
                   (unsigned long)imuBatchSent.load());
