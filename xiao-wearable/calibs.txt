@@ -26,8 +26,22 @@ constexpr float MAG_CORRECTION[3][3] = {
   {0.089f, 0.136f, 1.322f},
 };
 
+2:
+
+constexpr float ACCEL_BIAS[3] = {0.052260f, 0.137838f, 0.026429f};
+constexpr float ACCEL_SCALE[3] = {1.010572f, 1.003247f, 1.002392f};
+Measured gyroBias (deg/s): {0.415537, -0.095484, 0.271053}
+
 3:
 
 constexpr float ACCEL_BIAS[3] = {-0.092115f, 0.134573f, -0.086334f};
 constexpr float ACCEL_SCALE[3] = {0.999469f, 0.988487f, 0.997987f};
 Measured gyroBias (deg/s): {-0.171770, -0.468533, -0.230052}
+
+constexpr float MAG_BIAS_UT[3] = {8.37f, 4.69f, 21.83f};
+
+constexpr float MAG_CORRECTION[3][3] = {
+  {0.960f,  0.006f,  0.038f},
+  {0.006f,  0.914f, -0.087f},
+  {0.038f, -0.087f,  1.149f},
+};
