@@ -45,3 +45,9 @@ constexpr float MAG_CORRECTION[3][3] = {
   {0.006f,  0.914f, -0.087f},
   {0.038f, -0.087f,  1.149f},
 };
+
+4:
+
+constexpr float ACCEL_BIAS[3] = {0.019801f, 0.167564f, 0.083567f};
+constexpr float ACCEL_SCALE[3] = {0.999487f, 1.002697f, 0.998032f};
+Measured gyroBias (deg/s): {0.337721, 0.117644, 0.186222}
