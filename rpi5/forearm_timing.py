@@ -9,9 +9,10 @@ from statistics import median
 import numpy as np
 
 from held_pose_alignment import rotation, unit
+from wearable_layout import DEVICE_BY_LIMB
 
-DEVICE = "climbtrics-imu-1"
 LIMB = "left_forearm"
+DEVICE = DEVICE_BY_LIMB[LIMB]
 DOWN_DEG = 35
 MIN_APEX_DEG = 130
 APEX_BAND_DEG = 3

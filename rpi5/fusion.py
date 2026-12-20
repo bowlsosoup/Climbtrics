@@ -1,13 +1,14 @@
 """Guide wearable alignment and correct unreliable camera limb points."""
 
 from collections import deque
+from contextlib import contextmanager
 import time
 
 import numpy as np
 
 from pose_cpu import LIMB_JOINTS
 from wireframe_calibration import inside_torso, torso_geometry
-from held_pose_alignment import HeldPoseAlignment, MAX_PAIR_AGE_S, degrees_between, rotation, unit, axis_statistics
+from held_pose_alignment import HeldPoseAlignment, MAX_PAIR_AGE_S, degrees_between, rotation, unit, axis_statistics, fit_sweep_orientation
 from sensors import closest_imu_sample, wait_for_imu_samples
 
 ENTER_FRAMES = 2
@@ -160,19 +161,17 @@ def constrain_occluded_horizontal(torso, origin, tip, length, preferred_x):
 
 
 class LimbFusion:
-    def __init__(self, enabled=False):
+    def __init__(self, enabled=False, *, guide=None):
         self.enabled = enabled
-        self.guide = HeldPoseAlignment()
+        self.guide = HeldPoseAlignment() if guide is None else guide
         self.guide.fit_validator = self._check_proposed_fit
         self.modes = {name: {"mode": "camera", "pending_mode": "camera", "mode_frames": 0}
                       for name in LIMBS}
         self.geometry = {}
         self.arm_orientation = {}
-        self.arm_pose = {}
         self.axis_history = {}
-        self.drift_evidence = {}
-        self.drift_blocked = {}
         self.shared_hold_time = None
+        self.sweep_attempts = set()
         self.shared_pairs = {}
         self.verified_fits = {}
         self.alignment_checks = {}
@@ -182,38 +181,20 @@ class LimbFusion:
         """Use the validator's completed standing hold as the common reference."""
         if hold is None or hold["pose_time"] == self.shared_hold_time:
             return
-        self.arm_pose.clear()
         self.shared_hold_time = hold["pose_time"]
         self.shared_pairs.clear(); self.verified_fits.clear(); self.alignment_checks.clear()
-        self.axis_history.clear();self.drift_evidence.clear();self.drift_blocked.clear()
+        self.axis_history.clear()
         points, landmarks, stamp = hold["points"], hold["landmarks"], hold["pose_time"]
         self.guide.last_observation=stamp
         self.guide.camera_locked=True
         for name, guide in self.guide.limbs.items():
             _, elbow, wrist, _ = LIMBS[name]
-            visible = all(min(float(getattr(landmarks[i], "visibility", 0.) or 0.),
-                              float(getattr(landmarks[i], "presence", 1.) or 0.)) >= .65
-                          for i in (elbow, wrist))
-            packets = {}
-            for packet in hold["imu_samples"].get(name, ()):
-                time_ = packet.get("host_aligned_time")
-                q = np.asarray(packet.get("quaternion", ()), dtype=float)
-                if (packet.get("clock_ready") and time_ is not None
-                        and max(hold["started"], stamp-.4) <= time_ <= stamp
-                        and q.shape == (4,) and .8 <= np.linalg.norm(q) <= 1.2):
-                    packets[time_] = unit(q)
-            times = sorted(packets)
-            if (not visible or len(times)<6 or times[-1]-times[0]<.06
-                    or stamp-times[-1]>.15):
-                self.alignment_checks[name] = dict(ready=False, error_deg=None,
-                    status="Shared standing check unavailable; face camera and press C")
+            pair=hold.get('pairs',{}).get(name)
+            if pair is None:
+                self.alignment_checks[name]=dict(ready=False,error_deg=None,
+                    status="Shared standing reference unavailable; complete shared arms-down capture")
                 continue
-            quats = np.array([packets[t] for t in times])
-            mean_q = unit(np.mean(np.where((quats@quats[0])[:,None]<0,-quats,quats),axis=0))
-            direction = unit(np.r_[points[wrist]-points[elbow],0.])
-            if mean_q is None or direction is None:
-                self.alignment_checks[name] = dict(ready=False,error_deg=None,status="Invalid shared standing orientation; press C")
-                continue
+            mean_q,direction=pair
             self.shared_pairs[name] = (mean_q, direction)
             if not self.alignment_ready(name):
                 # The common down hold is pose 1. Only the side-on hold remains;
@@ -225,7 +206,42 @@ class LimbFusion:
                 guide.front_torso_width_ratio=torso_width_ratio(points)
                 guide.notice_until=stamp+1.2
                 guide.status="Shared arms-down captured; complete side-on pose 2"
-                self.geometry.pop(name,None);self.arm_orientation.pop(name,None);self.arm_pose.pop(name,None)
+                self.geometry.pop(name,None);self.arm_orientation.pop(name,None)
+
+    def accept_quaternion_sweeps(self, arm_imu):
+        if arm_imu.stage!='ready' or self.shared_hold_time is None:
+            return
+        for name,guide in self.guide.limbs.items():
+            if name not in self.shared_pairs:
+                continue
+            key=(self.shared_hold_time,name)
+            if key in self.sweep_attempts:
+                continue
+            self.sweep_attempts.add(key)
+            observations=list(arm_imu.quaternion_sweeps.get(name,()))
+            if not observations and self.alignment_ready(name):
+                continue  # Reused profile fits were verified against the fresh down hold.
+            try:
+                fit=fit_sweep_orientation(self.shared_pairs[name],observations)
+                failure=self._check_proposed_fit(name,fit)
+                if failure:raise ValueError(failure)
+                self.guide._save(name,fit)
+            except (ValueError,OSError) as exc:
+                if isinstance(exc,ValueError) and str(exc).startswith(('Sweep orientation inconsistent','Heading changed')):
+                    guide.fit=None;guide.saved=False;guide.hold.clear()
+                    guide.pairs=[self.shared_pairs[name]];guide.projected_fit=True
+                    self.verified_fits.pop(name,None)
+                    self.axis_history.pop(name,None);self.arm_orientation.pop(name,None)
+                fallback = "use side hold" if self.guide.capture_holds else "using camera"
+                guide.status=f'Quaternion sweeps: {exc}; {fallback}'
+                print(f'[fusion] {name}: {guide.status}')
+                continue
+            guide.fit=fit;guide.saved=True;guide.hold.clear()
+            guide.status=f'Quaternion sweeps verified ({fit["sweep_validation_median_deg"]:.0f} deg median)'
+            self.verified_fits[name]=repr(fit)
+            self.axis_history.pop(name,None);self.arm_orientation.pop(name,None);self.geometry.pop(name,None)
+            self.alignment_checks[name]=dict(ready=True,error_deg=0.,status=guide.status)
+            print(f'[fusion] {name}: {guide.status}')
 
     def _check_proposed_fit(self, name, fit):
         pair = self.shared_pairs.get(name)
@@ -241,14 +257,11 @@ class LimbFusion:
 
     def alignment_ready(self, name):
         guide=self.guide.limbs[name]
-        if name in self.drift_blocked:
-            self.alignment_checks[name]=dict(ready=False,error_deg=None,status=self.drift_blocked[name])
-            return False
         if guide.needs_shared_hold:
             self.shared_pairs.pop(name, None)
             self.verified_fits.pop(name, None)
             self.alignment_checks[name] = dict(ready=False, error_deg=None,
-                                              status="IMU clock restarted; press C for new arms-down reference")
+                                              status="IMU clock restarted; using camera tracking")
             return False
         if not guide.saved or guide.fit is None:
             return False
@@ -272,7 +285,7 @@ class LimbFusion:
             guide.saved=False; guide.fit=None; guide.hold.clear()
             guide.pairs=[pair]; guide.projected_fit=True; guide.notice_until=0
             guide.status="Shared check failed; retry side pose 2 (arms-down kept)"
-            self.geometry.pop(name,None);self.arm_orientation.pop(name,None);self.arm_pose.pop(name,None)
+            self.geometry.pop(name,None);self.arm_orientation.pop(name,None)
         return ready
 
     def calibration_status(self):
@@ -283,8 +296,14 @@ class LimbFusion:
             stability = (f" | axis {guide.axis_travel_deg:.0f} deg, q {guide.quaternion_rotation_deg:.0f} deg; {guide.stability_reason}"
                          if not ready and guide.axis_travel_deg is not None else "")
             result[name]=dict(ready=ready,error_deg=check.get("error_deg"),
-                status=("Verified against validator standing hold" if ready else
+                camera_fallback=guide.needs_shared_hold,
+                status=(("Quaternion sweep alignment verified" if guide.fit and guide.fit.get('method')=='sweep_projected_gravity_v1'
+                         else "Verified against validator standing hold") if ready else
+                        check.get("status","Waiting for shared arms-down capture")
+                        if self.shared_hold_time is None or guide.needs_shared_hold else
                         (guide.status+stability) if not guide.saved else check.get("status","Waiting for validator arms-down check")))
+            if not ready and not self.guide.capture_holds and not guide.needs_shared_hold:
+                result[name].update(camera_fallback=True, status="Camera tracking (held pose disabled)")
         return result
 
     def _axis_evidence(self,name,fit,samples,stamp):
@@ -300,25 +319,14 @@ class LimbFusion:
         return axis_window(fit,history.values(),stamp)
 
     def _check_visible_axis(self,name,raw,elbow,wrist,evidence,stamp,unstable):
-        """Flag persistent disagreement; never silently re-zero heading."""
+        """Record camera/IMU angle for diagnostics without blocking alignment."""
         if raw is None or elbow in unstable or wrist in unstable or evidence['direction'] is None:
-            self.drift_evidence.pop(name,None);return
+            return
         camera=unit(raw[wrist]-raw[elbow]);axis=evidence['direction'][:2]
         if camera is None or np.linalg.norm(axis)<.2:
-            self.drift_evidence.pop(name,None);return
+            return
         angle=degrees_between(camera,unit(axis))
         self.last_metadata[wrist]['axis_camera_error_deg']=angle
-        previous=self.drift_evidence.get(name)
-        if angle<=45 or (previous and degrees_between(camera,previous[1])>8):
-            self.drift_evidence.pop(name,None);return
-        if previous is None or stamp-previous[2]>.15:
-            previous=(stamp,camera,stamp)
-        self.drift_evidence[name]=(previous[0],previous[1],stamp)
-        if stamp-previous[0]>=.75:
-            self.drift_blocked[name]="Persistent axis/camera disagreement; press C to realign"
-            self.last_metadata[wrist]['drift_suspected']=True
-            self.last_metadata[wrist]['alignment_verified']=False
-            self.arm_orientation.pop(name,None);self.arm_pose.pop(name,None)
 
     def update_geometry(self, name, pixels, visible, torso_px, pose_time):
         """Keep image-space segment proportions from reliable camera frames."""
@@ -344,34 +352,6 @@ class LimbFusion:
                 if visible[index] and np.linalg.norm(offset) < .45:
                     history["attached"][index] = offset
         return history
-
-    def _hold_occluded_pose(self, points, occluded, pose_time):
-        """Freeze accepted arm points through missing/rejected IMU updates; never feed them back."""
-        for name,guide in self.guide.limbs.items():
-            if name not in LIMBS:
-                continue
-            _,elbow,wrist,attached=LIMBS[name]
-            metadata=self.last_metadata.get(wrist,{})
-            cached=self.arm_pose.get(name)
-            if (wrist not in occluded or not metadata.get('alignment_verified')
-                    or metadata.get('decision')=='visible arm: IMU override disabled'):
-                self.arm_pose.pop(name,None)
-                continue
-            fit_key=repr(guide.fit)
-            if cached and (cached['fit']!=fit_key or pose_time<cached['pose_time']):
-                self.arm_pose.pop(name,None);cached=None
-            stamp=pose_time-metadata['imu_age_s'] if metadata.get('source')=='imu' else None
-            if stamp is not None and (cached is None or stamp>cached['sample_time']+1e-8):
-                self.arm_pose[name]=dict(fit=fit_key,pose_time=pose_time,sample_time=stamp,
-                                        points={i:points[i] for i in (elbow,wrist,*attached)})
-            elif cached:
-                for index,point in cached['points'].items():
-                    points[index]=point
-                    self.last_metadata[index].update(source='held_pose',decision='occluded arm held at last accepted pose')
-                metadata.update(imu_orientation_uncertain=True,imu_held=True,
-                                imu_orientation_age_s=pose_time-cached['sample_time'],
-                                imu_prediction_model='frozen pose; awaiting accepted IMU sample')
-        return points
 
     def apply_imu_correction(self, name, reason, points, pixels, torso_px, correction, sample, *, stable=False, direction_override=None):
         origin, camera_direction, image_direction, history = correction
@@ -460,8 +440,8 @@ class LimbFusion:
             for state in self.modes.values():
                 state.update(mode="camera", pending_mode="camera", mode_frames=0)
             self.geometry.clear()
-            self.arm_orientation.clear();self.arm_pose.clear()
-            self.axis_history.clear();self.drift_evidence.clear()
+            self.arm_orientation.clear()
+            self.axis_history.clear()
             return points
 
         for name, (_, prox, distal, _) in LIMBS.items():
@@ -535,7 +515,7 @@ class LimbFusion:
                 # Visibility is independent of validator jump flags. Keep its
                 # approved result even when a visible camera point was rejected.
                 self._check_visible_axis(name,self._raw_points,proximal,distal,evidence,pose_time,unstable)
-                self.arm_orientation.pop(name, None);self.arm_pose.pop(name,None)
+                self.arm_orientation.pop(name, None)
                 self.update_geometry(name, pixels, visible, torso_px, pose_time)
                 metadata["decision"] = "visible arm: IMU override disabled"
                 continue
@@ -597,7 +577,7 @@ class LimbFusion:
             corrections[name] = (reason, (origin, camera_direction, image_direction, history))
 
         if not corrections:
-            return self._hold_occluded_pose(points,occluded_wrists,pose_time)
+            return points
 
         if wait_for_imu:
             deadline = min(time.monotonic() + FUSION_MAX_WAIT_S, pose_time + MAX_PAIR_AGE_S)
@@ -630,7 +610,7 @@ class LimbFusion:
                 fit_key = repr(guide.fit)
                 if held and (held[3] != fit_key or pose_time < held[0]):
                     held = None
-                    self.arm_orientation.pop(name, None);self.arm_pose.pop(name,None)
+                    self.arm_orientation.pop(name, None)
                 if candidates:
                     # Count each packet once; retaining a direction never renews its age.
                     stamp, sample, direction = max(candidates, key=lambda entry: entry[0])
@@ -644,7 +624,7 @@ class LimbFusion:
                     horizon=min(horizon,OCCLUDED_MOVING_HOLD_S)
                 metadata['imu_prediction_horizon_s']=horizon
                 if held is None or not 0 <= pose_time - held[0] <= horizon:
-                    # Preserve the accepted pose and timestamp for an explicit stale hold.
+                    # Keep the timestamp for short-batch comparisons; display current camera points.
                     metadata.update(source="uncertain", decision="occluded wrist uncertain: IMU orientation unavailable or expired")
                     continue
                 metadata.update(imu_held=not candidates, imu_orientation_age_s=pose_time-held[0],
@@ -658,17 +638,39 @@ class LimbFusion:
                 self.apply_imu_correction(name, reason, points, pixels, torso_px, correction,
                                           held[1], stable=True, direction_override=held[2])
                 continue
-            self.arm_orientation.pop(name, None);self.arm_pose.pop(name,None)
+            self.arm_orientation.pop(name, None)
             self.apply_imu_correction(name, reason, points, pixels, torso_px, correction,
                                       stable_matches.get(name) or matches.get(name),
                                       stable=stable_matches.get(name) is not None)
 
-        return self._hold_occluded_pose(points,occluded_wrists,pose_time)
+        return points
 
 
 
 _VALIDATED_UNSET = object()
+# Allow the guided side-on hold when sweep alignment is unverified.
+ENABLE_LIVE_HELD_POSE_CALIBRATION = True
 _default_engine = LimbFusion(enabled=True)
+_default_engine.guide.capture_holds = ENABLE_LIVE_HELD_POSE_CALIBRATION
+
+
+@contextmanager
+def named_fusion_calibration(alignments):
+    """Keep named profile sessions independent of the default alignment file."""
+    global _default_engine
+    previous = _default_engine
+    guide = HeldPoseAlignment(path=None, alignments=alignments)
+    guide.capture_holds = previous.guide.capture_holds
+    _default_engine = LimbFusion(enabled=previous.enabled, guide=guide)
+    try:
+        yield
+    finally:
+        _default_engine = previous
+
+
+def verified_fusion_alignments():
+    return {name: guide.fit for name, guide in _default_engine.guide.limbs.items()
+            if _default_engine.alignment_ready(name)}
 
 
 def enable_fusion(enabled=True):
@@ -685,11 +687,15 @@ def save_fusion_calibration():
 
 def update_fusion_calibration(landmarks, world_landmarks, imu_samples, pose_time,
                               frame_time, image_points):
-    """Alignment can advance before the validator finishes its own sweeps."""
-    if _default_engine.enabled:
+    """Only the extra side hold advances here, after the common down capture."""
+    if _default_engine.enabled and _default_engine.shared_hold_time is not None:
         _default_engine.guide.update(pose_time, frame_time, landmarks,
                                      world_points(world_landmarks), imu_samples or {}, set(),
                                      image_points=image_points)
+
+
+def sync_fusion_quaternion_sweeps(arm_imu):
+    _default_engine.accept_quaternion_sweeps(arm_imu)
 
 
 def sync_fusion_standing_hold(hold):
@@ -708,22 +714,27 @@ def fusion_calibration_status():
 
 def draw_fusion_calibration(frame, now):
     """Show all unfinished limb holds without changing recorded camera frames."""
-    if _default_engine.enabled and any(not guide.saved for guide in _default_engine.guide.limbs.values()):
+    if _default_engine.enabled and _default_engine.guide.capture_holds and any(not guide.saved and not guide.needs_shared_hold
+                                           for guide in _default_engine.guide.limbs.values()):
         return _default_engine.guide.draw(frame, now)
     return frame
 
 
-def restart_fusion_calibration():
-    _default_engine.guide.restart()
+def restart_fusion_calibration(*, keep_alignments=False):
+    alignment = _default_engine.guide
+    fits = {name: limb.fit for name, limb in alignment.limbs.items() if limb.saved} if keep_alignments else {}
+    alignment.restart()
+    for name, fit in fits.items():
+        alignment.limbs[name].fit = fit
+        alignment.limbs[name].saved = True
     _default_engine.shared_hold_time=None
+    _default_engine.sweep_attempts.clear()
     _default_engine.shared_pairs.clear()
     _default_engine.verified_fits.clear()
     _default_engine.alignment_checks.clear()
     _default_engine.geometry.clear()
-    _default_engine.arm_orientation.clear();_default_engine.arm_pose.clear()
+    _default_engine.arm_orientation.clear()
     _default_engine.axis_history.clear()
-    _default_engine.drift_evidence.clear()
-    _default_engine.drift_blocked.clear()
     for state in _default_engine.modes.values():
         state.update(mode="camera", pending_mode="camera", mode_frames=0)
 

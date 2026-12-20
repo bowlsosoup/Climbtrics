@@ -3,7 +3,7 @@ import numpy as np
 from collections import deque
 from math import exp
 from pathlib import Path
-from queue import Queue
+from queue import Queue, Empty
 import shutil
 import subprocess
 import threading
@@ -49,12 +49,8 @@ INACTIVE_DURATION = 3.0
 HIP_KNEE_MARGIN = 20.0
 WEIGHT_OFF_DURATION = 1.0
 
-EMG_DIFFERENCE_THRESHOLD = 0.30  # 30%
 LEG_DOMINANCE_DURATION = 1.0     # seconds
-EMG_MIN_RMS = 0.0                # Adjust after sensor calibration
 
-ARM_EMG_THRESHOLD = 0.05
-CALF_EMG_THRESHOLD = 0.70
 SEMG_UNKNOWN_DURATION = 1.0
 
 CALF_SUPPORT_EMG_THRESHOLD = 50
@@ -66,7 +62,8 @@ PULL_REPEAT_THRESHOLD = 4
 FOREARM_ON_DURATION = 0.2
 FOREARM_OFF_DURATION = 0.2
 
-PULL_BEFORE_PUSH_DURATION = 0.75  # seconds
+PULL_BEFORE_PUSH_WINDOW = 1.0  # seconds
+CALF_PUSH_VETO_WINDOW = 2.0  # seconds
 
 # Waist IMU 3 recordings. Y carries the swing reversals, and X is
 # approximately vertical in the recorded mounting.
@@ -118,6 +115,149 @@ def hip_knee_pos(hip, knee):
     else:
         return "SUPPORT"
 
+# Thresholds are ADC RMS counts above each channel's quiet level.
+EMG_BASELINE_SECONDS = 2.0
+EMG_HISTORY_SECONDS = 60.0
+EMG_ON_CONFIRM_SECONDS = .15
+EMG_OFF_CONFIRM_SECONDS = .25
+EMG_RELEASE_RATIO = .65
+CALIBRATED_EMG_ACTIVATION_RATIO = .80
+CALIBRATED_CALF_PUSH_RATIO = 1.50
+EMG_BACKGROUND_RECOVERY_SECONDS = 2.0
+ARM_BACKGROUND_RECOVERY_MAX_RMS = 20.0
+ARM_EMG_MIN_RISE = 3.0
+CALF_SUPPORT_MIN_RISE = 8.0
+CALF_PUSH_MIN_RISE = 25.0
+
+
+class EMGActivation:
+    """Robust quiet reference, hysteresis and time confirmation per wearable."""
+    def __init__(self, calf=False):
+        self.calf = calf
+        self.history = deque()
+        self.baseline = None
+        self.noise = 0.
+        self.state = "UNKNOWN"
+        self.pending = None
+        self.pending_since = None
+        self.last_seen = None
+        self.level = 0.
+        self.on = self.push = None
+        self.quiet_dc = None
+        self.last_quality_sample = None
+        self.background_window = deque()
+        self.recent_peak = deque()
+        self.quality_status = "waiting for background"
+
+    def update(self, value, now, quality=None, *, calibrated=None):
+        if quality is not None and quality.get("status") != "ok":
+            self.state = "UNKNOWN"
+            self.pending = self.pending_since = None
+            self.background_window.clear()
+            self.quality_status = quality.get("status", "unreliable signal")
+            return self.state
+        if value is None or not np.isfinite(value) or value < 0:
+            if self.last_seen is None or now - self.last_seen >= SEMG_UNKNOWN_DURATION:
+                self.state = "UNKNOWN"
+                self.pending = self.pending_since = None
+            return self.state
+        if self.last_seen is not None and now - self.last_seen >= SEMG_UNKNOWN_DURATION:
+            self.state = "UNKNOWN"
+            self.pending = self.pending_since = None
+        self.last_seen = now
+        if quality is not None:
+            stamp = quality.get("sample_time")
+            if stamp is not None and stamp == self.last_quality_sample:
+                return self.state
+            self.last_quality_sample = stamp
+        dc = quality.get("dc") if quality else None
+        if dc is not None and not np.isfinite(dc):
+            dc = None
+        self.quality_status = "ok"
+        if calibrated is not None:
+            self.on = calibrated * CALIBRATED_EMG_ACTIVATION_RATIO
+            self.push = calibrated * CALIBRATED_CALF_PUSH_RATIO if self.calf else None
+            self.level = value / calibrated
+            return self._classify(value, now, 0.)
+        # Bound work independently of camera FPS; do not weight high-FPS periods more.
+        if not self.history or now - self.history[-1][0] >= .09:
+            self.history.append((now, float(value)))
+        while self.history and now - self.history[0][0] > EMG_HISTORY_SECONDS:
+            self.history.popleft()
+        values = np.array([v for _, v in self.history])
+        if self.baseline is None and (len(values) < 10 or now - self.history[0][0] < EMG_BASELINE_SECONDS):
+            return "UNKNOWN"
+        quiet = values[values <= np.percentile(values, 40)]
+        baseline = float(np.median(quiet))
+        noise = float(1.4826 * np.median(np.abs(quiet - baseline)))
+        # A sustained contraction must not become the new quiet reference.
+        if self.baseline is None or baseline < self.baseline:
+            self.baseline, self.noise = baseline, noise
+        if self.quiet_dc is None and dc is not None:
+            self.quiet_dc = dc
+        # An elevated RMS alone cannot distinguish a held contraction from a
+        # changed electrode background. Require a DC shift, a preceding strong
+        # burst, a small residual envelope, and two seconds of stable new data.
+        self.recent_peak.append((now, value))
+        while self.recent_peak and now - self.recent_peak[0][0] > 8.:
+            self.recent_peak.popleft()
+        changed_background = (not self.calf and dc is not None and self.quiet_dc is not None
+            and abs(dc - self.quiet_dc) >= max(10., .05 * abs(self.quiet_dc))
+            and self.baseline + ARM_EMG_MIN_RISE < value <= ARM_BACKGROUND_RECOVERY_MAX_RMS
+            and max(v for _, v in self.recent_peak) >= max(50., 5 * value))
+        if changed_background:
+            if self.background_window and now - self.background_window[-1][0] > .35:
+                self.background_window.clear()
+            self.background_window.append((now, value, dc))
+            while self.background_window and now - self.background_window[0][0] > EMG_BACKGROUND_RECOVERY_SECONDS + .2:
+                self.background_window.popleft()
+            self.state = "UNKNOWN"
+            self.pending = self.pending_since = None
+            self.quality_status = "checking changed electrode background"
+            if (len(self.background_window) < 10
+                    or now - self.background_window[0][0] < EMG_BACKGROUND_RECOVERY_SECONDS):
+                return self.state
+            background = np.array([v for _, v, _ in self.background_window])
+            dcs = np.array([d for _, _, d in self.background_window])
+            candidate = float(np.median(background))
+            if (np.ptp(np.percentile(background, [10, 90])) > max(3., .5 * candidate)
+                    or np.ptp(np.percentile(dcs, [10, 90])) > max(15., .15 * abs(float(np.median(dcs))))):
+                return self.state
+            self.baseline = candidate
+            self.noise = float(1.4826 * np.median(abs(background - candidate)))
+            self.quiet_dc = float(np.median(dcs))
+            # Old quiet samples would otherwise undo the recovered reference.
+            self.history.clear()
+            self.history.extend((t, v) for t, v, _ in self.background_window)
+            self.background_window.clear()
+            self.quality_status = "background recovered"
+        else:
+            self.background_window.clear()
+        minimum = CALF_SUPPORT_MIN_RISE if self.calf else ARM_EMG_MIN_RISE
+        rise = max(minimum, self.baseline * (.35 if self.calf else .75), 4 * self.noise)
+        self.on = self.baseline + rise
+        self.push = self.baseline + max(CALF_PUSH_MIN_RISE, self.baseline * .8, 2.5 * rise)
+        self.level = max(0., (value - self.baseline) / rise)
+        return self._classify(value, now, self.baseline)
+
+    def _classify(self, value, now, baseline):
+        active = self.state in ("TRUE", "SUPPORT", "PUSH")
+        on = baseline + (self.on - baseline) * (EMG_RELEASE_RATIO if active else 1.)
+        if self.calf:
+            push = baseline + (self.push - baseline) * (EMG_RELEASE_RATIO if self.state == "PUSH" else 1.)
+            target = "PUSH" if value >= push else "SUPPORT" if value >= on else "FALSE"
+        else:
+            target = "TRUE" if value >= on else "FALSE"
+        if target == self.state:
+            self.pending = self.pending_since = None
+        elif target != self.pending:
+            self.pending, self.pending_since = target, now
+        elif now - self.pending_since >= (EMG_OFF_CONFIRM_SECONDS if target == "FALSE" or self.state == "PUSH" and target == "SUPPORT" else EMG_ON_CONFIRM_SECONDS):
+            self.state = target
+            self.pending = self.pending_since = None
+        return self.state
+
+
 # ============================================================
 # CONDITION DETECTOR
 # ============================================================
@@ -126,10 +266,22 @@ class ConditionDetector:
 
     def __init__(self, *, feedback_enabled=True):
         self.feedback_enabled = feedback_enabled
+        self.calibrated_emg = {}
         self.audio_queue = Queue()
         self.audio_thread = None
         self.audio_player = None
         self.audio_checked = False
+        self._suspended = False
+        self.reset_state()
+
+    def reset_state(self):
+        """Clear condition timers, counts, learned scales and queued cues."""
+        while True:
+            try:
+                self.audio_queue.get_nowait()
+                self.audio_queue.task_done()
+            except Empty:
+                break
         self.left_bent_start = None
         self.right_bent_start = None
 
@@ -155,15 +307,16 @@ class ConditionDetector:
         self.arm_inactive_start = dict.fromkeys(("left", "right"))
         self.emg_last_seen = {}
         self.activation = {}
+        self.emg_channels = {f"{side}_{limb}": EMGActivation(calf=limb == "calf")
+                             for side in ("left", "right") for limb in ("forearm", "calf")}
 
-        self.pull_before_push_start = None
-
-        # Repeated pulling before pushing
-        self.arm_before_leg_events = deque()
-
-        self.forearm_is_active = False
-        self.forearm_true_since = None
-        self.forearm_false_since = None
+        self.last_upward_tilt = float("-inf")
+        self.last_calf_push = float("-inf")
+        self.last_arm_activation = dict.fromkeys(("left", "right"), float("-inf"))
+        self.repeated_pull = {
+            side: dict(events=deque(), active=False, true_since=None, false_since=None)
+            for side in ("left", "right")
+        }
 
         self.previous_conditions = set()
         self.barn_door_last_sample = None  # (host receipt time, device time)
@@ -231,6 +384,7 @@ class ConditionDetector:
                 and waist_turn >= BARN_DOOR_MIN_TURN_AXIS_RATIO * other_turn)
 
     def check_barn_door(self, waist_samples, now, results):
+        arm_active = "TRUE" in (results["left_arm_activation"], results["right_arm_activation"])
         """Detect a lateral acceleration reversal while the waist turns."""
         for sample in waist_samples:
             received = sample["received_monotonic"]
@@ -285,13 +439,13 @@ class ConditionDetector:
                 reversal_time = device_time - previous_time
                 if (direction != previous_direction and min_reversal <= reversal_time <= max_reversal
                         and self._barn_door_motion_matches(previous_time)):
-                    if received - self.barn_door_last_event >= BARN_DOOR_REPEAT_S:
+                    if arm_active and received - self.barn_door_last_event >= BARN_DOOR_REPEAT_S:
                         self.barn_door_last_event = received
                     self.barn_door_previous_pulse = None
                     continue
             self.barn_door_previous_pulse = (direction, device_time)
 
-        if now - self.barn_door_last_event < BARN_DOOR_MESSAGE_S:
+        if arm_active and now - self.barn_door_last_event < BARN_DOOR_MESSAGE_S:
             results["active_conditions"].append({"id": "flag_foot", "message": "FLAG FOOT"})
 
     # --------------------------------------------------------
@@ -377,17 +531,18 @@ class ConditionDetector:
 
         current_dominant = None
 
-        if left_emg is not None and right_emg is not None:
-
-            if max(left_emg, right_emg) < EMG_MIN_RMS:
-                current_dominant = None
-
-            elif left_emg > right_emg * (1 + EMG_DIFFERENCE_THRESHOLD):
+        left = self.emg_channels["left_calf"]
+        right = self.emg_channels["right_calf"]
+        if (left_emg is not None and right_emg is not None
+                and left.state != "UNKNOWN" and right.state != "UNKNOWN"):
+            left_active = left.state in ("SUPPORT", "PUSH")
+            right_active = right.state in ("SUPPORT", "PUSH")
+            if left_active != right_active:
+                current_dominant = "LEFT" if left_active else "RIGHT"
+            elif left_active and left.level > right.level:
                 current_dominant = "LEFT"
-
-            elif right_emg > left_emg * (1 + EMG_DIFFERENCE_THRESHOLD):
+            elif right_active and right.level > left.level:
                 current_dominant = "RIGHT"
-
             else:
                 current_dominant = "BALANCED"
 
@@ -415,7 +570,8 @@ class ConditionDetector:
     # ACTIVATION CONDITION
     # --------------------------------------------------------
 
-    def check_activation(self, emg_rms, now, results):
+    def check_activation(self, emg_rms, now, results, emg_quality=None):
+        emg_quality = emg_quality or {}
         for side in ("left", "right"):
             arm_key = f"{side}_arm_activation"
             calf_key = f"{side}_calf_activation"
@@ -423,88 +579,58 @@ class ConditionDetector:
             calf_state = self.activation.get(calf_key, "UNKNOWN")
 
             arm_emg = emg_rms.get(f"{side}_forearm")
-            if arm_emg is not None:
-                self.emg_last_seen[arm_key] = now
-                peak = self.arm_emg_max[side]
-                if peak is None or arm_emg > peak:
-                    peak = self.arm_emg_max[side] = arm_emg
-                if arm_emg > peak * ARM_EMG_THRESHOLD:
-                    self.arm_inactive_start[side] = None
-                    arm_state = "TRUE"
-                else:
-                    if arm_state != "FALSE":
-                        self.arm_inactive_start[side] = now
-                    arm_state = "FALSE"
-            elif now - self.emg_last_seen.get(arm_key, now) >= SEMG_UNKNOWN_DURATION:
-                self.arm_inactive_start[side] = None
-                arm_state = "UNKNOWN"
-
             calf_emg = emg_rms.get(f"{side}_calf")
-            if calf_emg is not None:
-                self.emg_last_seen[calf_key] = now
-                if calf_emg > CALF_PUSH_EMG_THRESHOLD:
-                    calf_state = "PUSH"
-                elif calf_emg > CALF_SUPPORT_EMG_THRESHOLD:
-                    calf_state = "SUPPORT"
-                else:
-                    calf_state = "FALSE"
-            elif now - self.emg_last_seen.get(calf_key, now) >= SEMG_UNKNOWN_DURATION:
-                calf_state = "UNKNOWN"
+            arm_limb, calf_limb = f"{side}_forearm", f"{side}_calf"
+            arm_state = self.emg_channels[arm_limb].update(
+                arm_emg, now, emg_quality.get(arm_limb), calibrated=self.calibrated_emg.get(arm_limb),
+            )
+            calf_state = self.emg_channels[calf_limb].update(
+                calf_emg, now, emg_quality.get(calf_limb), calibrated=self.calibrated_emg.get(calf_limb),
+            )
+            if (arm_emg is not None and np.isfinite(arm_emg)
+                    and emg_quality.get(f"{side}_forearm", {}).get("status", "ok") == "ok"):
+                self.arm_emg_max[side] = max(self.arm_emg_max[side] or 0., arm_emg)
+            if arm_state == "TRUE":
+                self.arm_inactive_start[side] = None
+            elif arm_state == "FALSE" and self.activation.get(arm_key) != "FALSE":
+                self.arm_inactive_start[side] = now
+            elif arm_state == "UNKNOWN":
+                self.arm_inactive_start[side] = None
 
             self.activation[arm_key] = results[arm_key] = arm_state
             self.activation[calf_key] = results[calf_key] = calf_state
+        results["emg_thresholds"] = {
+            name: dict(baseline=channel.baseline, noise=channel.noise, quality=channel.quality_status,
+                       activation=channel.on, push=channel.push if channel.calf else None)
+            for name, channel in self.emg_channels.items()
+        }
 
     # --------------------------------------------------------
     # PULLING WITH ARMS BEFORE PUSHING WITH LEGS
     # --------------------------------------------------------
 
-    def check_pull_before_push(self, now, results):
-        """
-        Detect sustained forearm activation without calf pushing.
+    def check_pull_before_push(self, now, results, *, moving_up):
+        """Match upward tilt and arm activation within a rolling one-second window."""
+        cutoff = now - PULL_BEFORE_PUSH_WINDOW
+        if moving_up:
+            self.last_upward_tilt = now
+        calves = (results["left_calf_activation"], results["right_calf_activation"])
+        if "PUSH" in calves:
+            self.last_calf_push = now
 
-        Uses the existing activation states:
-        - Left arm: TRUE / FALSE / UNKNOWN
-        - Left calf: PUSH / SUPPORT / FALSE / UNKNOWN
-        """
+        for side in self.last_arm_activation:
+            if results[f"{side}_arm_activation"] == "TRUE":
+                self.last_arm_activation[side] = now
+        arms = [side for side, stamp in self.last_arm_activation.items() if cutoff <= stamp <= now]
 
-        arm_state = results["left_arm_activation"]
-        calf_state = results["left_calf_activation"]
-
-        # Do not trigger if sensor readings are unavailable
-        if arm_state == "UNKNOWN" or calf_state == "UNKNOWN":
-            self.pull_before_push_start = None
+        if "UNKNOWN" in calves:
             results["pull_before_push"] = "UNKNOWN"
-            return
-
-        # Arm is active, but calf is not pushing
-        arm_pulling_without_push = (
-            arm_state == "TRUE"
-            and calf_state in ("FALSE", "SUPPORT")
-        )
-
-        if arm_pulling_without_push:
-
-            # Start timer when condition first occurs
-            if self.pull_before_push_start is None:
-                self.pull_before_push_start = now
-
-            # Check if condition lasts long enough
-            duration = now - self.pull_before_push_start
-
-            if duration >= PULL_BEFORE_PUSH_DURATION:
-                results["pull_before_push"] = "YES"
-
-                results["active_conditions"].append({
-                    "id": "pull_before_push",
-                    "message": "PUSH WITH LEGS, NOT ARMS"
-                })
-
-            else:
-                results["pull_before_push"] = "PENDING"
-
+        elif (arms and cutoff <= self.last_upward_tilt <= now
+              and self.last_calf_push < now - CALF_PUSH_VETO_WINDOW):
+            results["pull_before_push"] = "YES"
+            results["active_conditions"].append(dict(
+                id="pull_before_push", message="PUSH WITH LEGS, NOT ARMS", sides=arms))
         else:
-            # Reset when calf pushes or arm relaxes
-            self.pull_before_push_start = None
             results["pull_before_push"] = "NO"
 
     # --------------------------------------------------------
@@ -641,103 +767,49 @@ class ConditionDetector:
     # --------------------------------------------------------
 
     def check_repeated_pull_before_push(self, now, results):
-
-        arm_state = results["left_arm_activation"]
-        calf_state = results["left_calf_activation"]
-
-        # Remove activations older than 10 seconds
-        while (
-            self.arm_before_leg_events
-            and now - self.arm_before_leg_events[0] > PULL_REPEAT_WINDOW
-        ):
-            self.arm_before_leg_events.popleft()
-
-        # A leg push resets the sequence
-        if calf_state == "PUSH":
-            self.arm_before_leg_events.clear()
-
-        # Do not count unreliable sensor data
-        if (
-            arm_state not in ("TRUE", "FALSE")
-            or calf_state not in ("PUSH", "SUPPORT", "FALSE")
-        ):
-            self.arm_before_leg_events.clear()
-            self.forearm_true_since = None
-            self.forearm_false_since = None
-
-            # Require a confirmed FALSE before counting again
-            self.forearm_is_active = True
-
-            results["arm_before_leg_count"] = 0
-            return
-
-        # ----------------------------------------------------
-        # FOREARM ACTIVATION
-        # ----------------------------------------------------
-
-        if arm_state == "TRUE":
-
-            self.forearm_false_since = None
-
-            # Only count a new activation, not every frame
-            if not self.forearm_is_active:
-
-                if self.forearm_true_since is None:
-                    self.forearm_true_since = now
-
-                elif (
-                    now - self.forearm_true_since
-                    >= FOREARM_ON_DURATION
-                ):
-                    self.forearm_is_active = True
-                    self.forearm_true_since = None
-
-                    # Count only if the leg is not pushing
-                    if calf_state in ("FALSE", "SUPPORT"):
-                        self.arm_before_leg_events.append(now)
-
-                        print(
-                            "Arm activated before leg push: "
-                            f"{len(self.arm_before_leg_events)} "
-                            f"times in {PULL_REPEAT_WINDOW:g}s"
-                        )
-
-        # ----------------------------------------------------
-        # FOREARM DEACTIVATION
-        # ----------------------------------------------------
-
-        elif arm_state == "FALSE":
-
-            self.forearm_true_since = None
-
-            if self.forearm_is_active:
-
-                if self.forearm_false_since is None:
-                    self.forearm_false_since = now
-
-                elif (
-                    now - self.forearm_false_since
-                    >= FOREARM_OFF_DURATION
-                ):
-                    self.forearm_is_active = False
-                    self.forearm_false_since = None
-
-        # ----------------------------------------------------
-        # CHECK FOR REPEATED PULLING
-        # ----------------------------------------------------
-
-        count = len(self.arm_before_leg_events)
-
-        results["arm_before_leg_count"] = count
-
-        if (
-            count >= PULL_REPEAT_THRESHOLD
-            and calf_state != "PUSH"
-        ):
-            results["active_conditions"].append({
-                "id": "repeated_pull_before_push",
-                "message": "MOVE LEGS FIRST"
-            })
+        """Count distinct pulls independently; never combine left/right pulses."""
+        counts = {}
+        triggering = []
+        for side, state in self.repeated_pull.items():
+            arm = results[f"{side}_arm_activation"]
+            calf = results[f"{side}_calf_activation"]
+            events = state["events"]
+            while events and now - events[0] > PULL_REPEAT_WINDOW:
+                events.popleft()
+            if arm not in ("TRUE", "FALSE") or calf not in ("PUSH", "SUPPORT", "FALSE"):
+                events.clear()
+                state.update(active=True, true_since=None, false_since=None)
+                counts[side] = 0
+                continue
+            if calf == "PUSH":
+                events.clear()
+                # Do not count a held arm when the calf stops pushing.
+                state.update(active=True, true_since=None, false_since=None)
+            if arm == "TRUE":
+                state["false_since"] = None
+                if not state["active"]:
+                    if state["true_since"] is None:
+                        state["true_since"] = now
+                    elif now - state["true_since"] >= FOREARM_ON_DURATION:
+                        state.update(active=True, true_since=None)
+                        if calf != "PUSH":
+                            events.append(now)
+            else:
+                state["true_since"] = None
+                if state["active"]:
+                    if state["false_since"] is None:
+                        state["false_since"] = now
+                    elif now - state["false_since"] >= FOREARM_OFF_DURATION:
+                        state.update(active=False, false_since=None)
+            counts[side] = len(events)
+            if len(events) >= PULL_REPEAT_THRESHOLD and calf != "PUSH":
+                triggering.append(side)
+        results["arm_before_leg_counts"] = counts
+        # Preserve the aggregate field used by existing displays/replay.
+        results["arm_before_leg_count"] = max(counts.values())
+        if triggering:
+            results["active_conditions"].append(dict(
+                id="repeated_pull_before_push", message="MOVE LEGS FIRST", sides=triggering))
 
     def set_arm_points(self, left_arm_struct, right_arm_struct, points):
         left_arm_struct["shoulder"] = points[11]
@@ -759,7 +831,8 @@ class ConditionDetector:
     # CHECK ALL CONDITIONS
     # --------------------------------------------------------
 
-    def evaluate(self, points, sensor_snapshot, emg_rms, now, *, imu_samples=None):
+    def evaluate(self, points, sensor_snapshot, emg_rms, now, *, imu_samples=None, enabled=True, emg_quality=None,
+                 moving_up=False):
 
         results = {
             "active_conditions": [],
@@ -782,7 +855,17 @@ class ConditionDetector:
             "wearables_available": len(sensor_snapshot)
         }
 
-        if points is None or imu_samples is None:
+        if not enabled or points is None:
+            if not self._suspended:
+                self.reset_state()
+            self._suspended = True
+            self.barn_door_pose_lost_at = now
+            return results
+        self._suspended = False
+
+        self.check_activation(emg_rms, now, results, emg_quality)
+
+        if imu_samples is None:
             self.barn_door_pose_lost_at = now
             self.barn_door_last_sample = None
             self.barn_door_motion.clear()
@@ -813,10 +896,9 @@ class ConditionDetector:
             "knee": None
         }
 
-        # sEMG-based condition (keep check activation first)
-        self.check_activation(emg_rms, now, results)
+        # sEMG-based conditions
         self.check_dominant_leg(emg_rms, now, results)
-        self.check_pull_before_push(now, results)
+        self.check_pull_before_push(now, results, moving_up=moving_up)
 
         # New repeated activation condition
         self.check_repeated_pull_before_push(now, results)
@@ -883,7 +965,9 @@ def draw_conditions(frame, results):
         (f"Dominant calf: {results['dominant_leg']}", 250),
         (f"Left arm activation: {results['left_arm_activation']}", 280),
         (f"Left calf activation: {results['left_calf_activation']}", 310),
-        (f"Pull before push: {results['pull_before_push']}", 340)
+        (f"Right arm activation: {results['right_arm_activation']}", 340),
+        (f"Right calf activation: {results['right_calf_activation']}", 370),
+        (f"Pull before push: {results['pull_before_push']}", 400)
     ]
 
     for text, y in labels:

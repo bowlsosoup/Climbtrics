@@ -1,0 +1,6 @@
+opencv-python
+numpy
+mediapipe
+rpi_hardware_pwm
+matplotlib
+dbus-fast; sys_platform == "linux"

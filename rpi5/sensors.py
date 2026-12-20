@@ -10,20 +10,18 @@ from datetime import datetime
 
 from ble_clock import update_clock_fit
 
-# ================= CONFIGURATION =================
+from wearable_layout import DEVICE_BY_LIMB, DEVICE_LOCATIONS, RELAY_DEVICE
 
-DEVICE_LOCATIONS = {
-    "climbtrics-imu-1": "left_forearm",
-    "climbtrics-imu-2": "right_forearm",
-    "climbtrics-imu-3": "left_calf",
-    "climbtrics-imu-4": "right_calf",
-    "climbtrics-imu-5": "waist",
-}
+# ================= CONFIGURATION =================
 
 DEVICE_NAMES = list(DEVICE_LOCATIONS)
 SENSOR_TYPES = {1: "SEMG", 2: "IMU"}
-JITTER_IMU_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-2", "climbtrics-imu-3", "climbtrics-imu-4")
-DEFAULT_BT_DEVICES = (*JITTER_IMU_DEVICES, "climbtrics-imu-5")
+JITTER_IMU_DEVICES = tuple(DEVICE_BY_LIMB[limb] for limb in (
+    "left_forearm", "right_forearm", "left_calf", "right_calf",
+))
+# DEFAULT_BT_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-2", RELAY_DEVICE)
+DEFAULT_BT_DEVICES = ("climbtrics-imu-1", "climbtrics-imu-2", "climbtrics-imu-3", "climbtrics-imu-4", "climbtrics-imu-5")
+
 JITTER_MOTION_WINDOW_S = 0.20
 JITTER_ACCEL_COMPARISON_S = 0.10
 
@@ -96,8 +94,10 @@ def open_log():
     global _csv_file, _csv_writer
 
     Path(LOG_FILE).parent.mkdir(parents=True, exist_ok=True)
-    _csv_file = open(LOG_FILE, "w", newline="")
+    _csv_file = open(LOG_FILE, "a", newline="")
     _csv_writer = csv.writer(_csv_file)
+    if _csv_file.tell():
+        return
 
     _csv_writer.writerow([
         "device",
@@ -291,6 +291,9 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
                 offset = min(offsets)
                 clock_ready = len(offsets) >= CLOCK_MIN_BATCHES and jitter <= CLOCK_MAX_SPREAD_S
 
+        # Forwarded sEMG and IMU batches share the relay's acquisition clock.
+        relay_semg_fit = clock_fits[device_name] if kind == 1 and batch.source else None
+
         # Process each sample in the batch
         for i, sample in enumerate(batch.samples):
 
@@ -301,8 +304,12 @@ def on_batch(device_name, batch, received=None, host_time=None, session=None):
             timestamp_s = timestamp_us / 1e6
 
             # Version 2 stamps both IMU and sEMG on the Pi's clock.
-            sample_time_est = (timestamp_s if batch.pi_timestamp
-                               else received - (count - 1 - i) / batch.rate_hz)
+            if batch.pi_timestamp:
+                sample_time_est = timestamp_s
+            elif relay_semg_fit is not None:
+                sample_time_est = relay_semg_fit.host_time(timestamp_s)
+            else:
+                sample_time_est = received - (count - 1 - i) / batch.rate_hz
 
             item = {
                 "device_timestamp_us": timestamp_us,
@@ -529,55 +536,36 @@ def imu_motion_detected(imu_samples, frame_time, threshold_m_s2, *, device=None)
 # no longer using old camera frame timestamp relative samples to avoid sample loss - might need to change for fusion
 
 
-def get_emg_rms(device_name, frame_time=None, window=0.25):
-    """
-    Calculate sEMG RMS using the same logic as sensor_visualizer.py.
+def emg_window_features(values):
+    """Keep raw RMS for logging, but never classify ADC rails as activation."""
+    values = [float(value) for value in values]
+    if len(values) < 5 or not all(math.isfinite(value) for value in values):
+        return dict(rms=None, dc=None, status="insufficient data")
+    mean = sum(values) / len(values)
+    rms = math.sqrt(sum((value - mean) ** 2 for value in values) / len(values))
+    clipped = sum(value <= 5 or value >= 4090 for value in values)
+    ordered = sorted(values)
+    n = len(ordered)
+    dc = (ordered[(n - 1) // 2] + ordered[n // 2]) / 2
+    return dict(rms=rms, dc=dc, clipped_fraction=clipped / n,
+                status="clipped" if clipped else "ok")
 
-    Selects samples relative to the latest available sEMG sample,
-    rather than relative to the camera frame timestamp.
 
-    Returns:
-        float: RMS in ADC counts
-        None: Not enough data or stale sensor data
-    """
-
+def get_emg_features(device_name, frame_time=None, window=0.25):
     with sensor_lock:
         samples = list(sensor_history[device_name]["SEMG"])
+    if not samples or time.monotonic() - samples[-1]["received_monotonic"] > 1.0:
+        return dict(rms=None, dc=None, status="missing or stale")
+    latest_time = samples[-1]["sample_monotonic_est"]
+    result = emg_window_features(sample["values"][0] for sample in samples
+                                if 0 <= latest_time - sample["sample_monotonic_est"] <= window)
+    result["sample_time"] = latest_time
+    return result
 
-    if len(samples) < 5:
-        return None
 
-    # Use the most recent sEMG sample as the time reference
-    latest = samples[-1]
-
-    # Check whether Bluetooth data is stale
-    if time.monotonic() - latest["received_monotonic"] > 1.0:
-        return None
-
-    latest_time = latest["sample_monotonic_est"]
-
-    # Same sample selection as the sensor visualizer
-    recent_values = [
-        float(sample["values"][0])
-        for sample in samples
-        if (
-            0 <= latest_time - sample["sample_monotonic_est"] <= window
-        )
-    ]
-
-    if len(recent_values) < 5:
-        return None
-
-    # Remove DC offset
-    mean = sum(recent_values) / len(recent_values)
-
-    # Calculate RMS
-    rms = (
-        sum((value - mean) ** 2 for value in recent_values)
-        / len(recent_values)
-    ) ** 0.5
-
-    return rms
+def get_emg_rms(device_name, frame_time=None, window=0.25):
+    features = get_emg_features(device_name, frame_time, window)
+    return features["rms"] if features["status"] == "ok" else None
 
 
 # ================= METRICS =================

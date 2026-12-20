@@ -1,19 +1,15 @@
 import threading
 import time
 import cv2
-import os
-import re
-import subprocess
 
 from pantilt import PanTilt, PAN_MIN, PAN_MAX, TILT_CENTER_US
-#from bluetooth import run_ble
 from bluetooth import run_bluetooth
 from sensors import (
     DEVICE_NAMES,
     get_sensor_snapshot,
     get_emg_rms, get_imu_frame_data
 )
-from rpi5.pose_cpu import (
+from pose_cpu import (
     create_pose_landmarker,
     detect_pose,
     landmarks_to_points,
@@ -22,140 +18,23 @@ from rpi5.pose_cpu import (
 )
 from conditions import ConditionDetector, draw_conditions
 from fusion import fuse_pose, sync_fusion_standing_hold
+from wearable_layout import DEVICE_BY_LIMB
 from wireframe_validation import WireframeValidator
 
 # ================= SERVO / TRACKING SETTINGS =================
 
 LOST_TIMEOUT = 5.0
 
-# ============================================================
-# BLUETOOTH CLASSIC BINDINGS
-# ============================================================
-
-BT_DEVICES = {
-    "climbtrics-imu-2": ("94:54:C5:EE:91:12", 0),
-    "climbtrics-imu-1": ("14:2B:2F:DB:BC:5A", 1),
-    "climbtrics-imu-3": ("94:54:C5:F1:B8:9A", 2),
-    "climbtrics-imu-4": ("94:54:C5:EE:91:C6", 3),
-    "climbtrics-imu-5": ("14:2B:2F:DB:46:4A", 4),
-}
-
-BT_CHANNEL = 1
-AUTO_BIND = True
-
 def to_error(nx, ny):
     ex = (nx - 0.5) * 2.0
     ey = (ny - 0.5) * 2.0
     return max(-1.0, min(1.0, ex)), max(-1.0, min(1.0, ey))
 
-def ensure_rfcomm_bindings():
-    """Create absent RFCOMM mappings without CLI arguments."""
-
-    ports = {}
-
-    try:
-        current = subprocess.run(
-            ["rfcomm", "-a"],
-            capture_output=True,
-            text=True,
-            timeout=5
-        )
-
-        bindings_text = (
-            current.stdout if current.returncode == 0 else ""
-        )
-
-    except (OSError, subprocess.TimeoutExpired):
-        bindings_text = ""
-
-    for name, (mac, number) in BT_DEVICES.items():
-
-        port = f"/dev/rfcomm{number}"
-        ports[name] = port
-
-        # Check whether an existing binding matches
-        match = re.search(
-            rf"(?:/dev/)?rfcomm{number}:\s+"
-            rf"([0-9A-Fa-f:]{{17}})\s+channel\s+(\d+)",
-            bindings_text,
-            re.IGNORECASE
-        )
-
-        if match and (
-            match.group(1).upper() != mac.upper()
-            or int(match.group(2)) != BT_CHANNEL
-        ):
-            print(
-                f"WARNING: {port} is bound to {match.group(1)} "
-                f"channel {match.group(2)}, but {name} expects "
-                f"{mac} channel {BT_CHANNEL}."
-            )
-
-            print(
-                f"Fix: sudo rfcomm release {number} && "
-                f"sudo rfcomm bind {number} {mac} {BT_CHANNEL}"
-            )
-
-            continue
-
-        if os.path.exists(port):
-            print(f"{name}: using {port}")
-            continue
-
-        if not AUTO_BIND:
-            print(
-                f"Bind manually: sudo rfcomm bind "
-                f"{number} {mac} {BT_CHANNEL}"
-            )
-            continue
-
-        command = [
-            "sudo",
-            "-n",
-            "rfcomm",
-            "bind",
-            str(number),
-            mac,
-            str(BT_CHANNEL)
-        ]
-
-        try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-
-            if result.returncode == 0:
-                print(f"Bound {name} ({mac}) to {port}")
-
-            else:
-                print(
-                    f"Could not auto-bind {name}: "
-                    f"{result.stderr.strip()}"
-                )
-
-                print(
-                    f"Run once manually: sudo rfcomm bind "
-                    f"{number} {mac} {BT_CHANNEL}"
-                )
-
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            print(f"Could not auto-bind {name}: {exc}")
-
-            print(
-                f"Run once manually: sudo rfcomm bind "
-                f"{number} {mac} {BT_CHANNEL}"
-            )
-
-    return ports
-
 def run():
     stop_event = threading.Event()
     cap = None
     landmarker = None
-    ble_thread = None
+    bt_thread = None
     pt = PanTilt(
         kp_pan=50,
         kp_tilt=50,
@@ -165,7 +44,7 @@ def run():
         max_step=150,
         smooth=0.8,
         rate_hz=50,
-        pan_sign=1,
+        pan_sign=-1,
         tilt_sign=-1,
         derivative_tau=0.8
     )
@@ -184,8 +63,6 @@ def run():
     wireframe = WireframeValidator()
 
     try:
-        device_ports = ensure_rfcomm_bindings()
-
         cap = cv2.VideoCapture(0)
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -195,8 +72,8 @@ def run():
         landmarker = create_pose_landmarker()
         bt_thread = threading.Thread(
             target=run_bluetooth,
-            args=(stop_event, device_ports),
-            name="BluetoothClassicReceiver"
+            args=(stop_event,),
+            name="BLEReceiver"
         )
         bt_thread.start()
 
@@ -236,7 +113,7 @@ def run():
                     image_size=(width, height), imu_samples=imu_samples,
                     unstable_joints=wireframe.jump_joints, pose_time=frame_time,
                 )
-                draw_pose(annotated(points, wireframe.occluded_wrists, frame_time))
+                draw_pose(annotated, points)
                 target = track_point(landmarks, points=points, image_size=(width, height))
 
             # ====================================================
@@ -246,15 +123,8 @@ def run():
             # change back once no longer testing shift weight condition
 
             emg_rms = {
-                "left_forearm": get_emg_rms(
-                    "climbtrics-imu-1", frame_time
-                ),
-                "left_calf": get_emg_rms(
-                    "climbtrics-imu-3", frame_time
-                ),
-                # "right_calf": get_emg_rms(
-                #     "climbtrics-imu-1", frame_time
-                # )
+                limb: get_emg_rms(DEVICE_BY_LIMB[limb], frame_time)
+                for limb in ("left_forearm", "right_forearm", "left_calf", "right_calf")
             }
 
             # ====================================================
@@ -265,7 +135,8 @@ def run():
                 points,
                 sensor_snapshot,
                 emg_rms,
-                frame_time
+                frame_time,
+                enabled=pose_approved and not (wireframe.calibrating or arm_imu.guiding),
             )
 
             draw_conditions(annotated, condition_results)
@@ -292,6 +163,9 @@ def run():
             else:
                 pt.hold()
                 status = "LOST - holding"
+
+            if wireframe.recovering:
+                status = wireframe.recovery_status
 
             # ================= ON-SCREEN STATUS =================
             cx, cy = width // 2, height // 2

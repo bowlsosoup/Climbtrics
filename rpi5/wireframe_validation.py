@@ -7,7 +7,10 @@ import numpy as np
 
 from pose_layout import BODY_INDICES, TORSO
 from pose_motion import JumpCheck
-from wireframe_calibration import ARMS, LEGS, BODY_SEGMENTS, StandingCalibration, torso_geometry, upright, inside_torso
+from wireframe_calibration import (
+    ARMS, LEGS, BODY_SEGMENTS, MAX_SAMPLE_GAP_S, MIN_SHARED_ARM_VISIBILITY,
+    StandingCalibration, torso_geometry, upright, inside_torso,
+)
 
 HISTORY_WINDOW_S = 0.10
 LIMB_REACQUIRE_DELAY_S = 0.30
@@ -16,6 +19,8 @@ RECOVERY_MIN_SPAN_S = 0.12
 RECOVERY_MAX_GAP_S = 0.15
 RECOVERY_SHAPE_TOLERANCE = 0.30
 RECOVERY_TORSO_TOLERANCE = 0.30
+RECOVERY_CENTER_MARGIN = 0.30  # fraction of each frame dimension from center
+RECOVERY_JOINTS = sorted({joint for limb in ARMS + LEGS for joint in limb})
 PREDICTION_HORIZON_S = 0.20
 TORSO_RATIO_TOLERANCE = 0.15
 MOVING_SPEED_PX_S = 100
@@ -85,7 +90,10 @@ class WireframeValidator:
         self._calibration = StandingCalibration()
         self._frame_number = 0
         self._last_pose_time = None
+        self._red_since = None
+        self._refinding = False
         self._lost = False
+        self.recovery_status = ""
         self._smooth_history = deque(maxlen=2)
         self._measured_history = {index: deque(maxlen=4) for index in BODY_INDICES}
         self._good_history = deque()
@@ -97,6 +105,11 @@ class WireframeValidator:
         self._protected_arms = {}
         self._direction_evidence = {}
         self._recovery_candidates = {}
+        self._pending_limbs = set()
+        self._turn_observations = deque(maxlen=20)
+        self._torso_turn_until = float("-inf")
+        self._torso_turn_cooldown = float("-inf")
+        self._turn_imu_support = False
         self._hip_order = 0
         self._hip_order_time = None
         self._arm_turn_until = float("-inf")
@@ -108,6 +121,70 @@ class WireframeValidator:
     def calibrating(self):
         return self.proportions is None
 
+    @property
+    def recovering(self):
+        return self._lost and not self.calibrating and not (self.arm_imu and self.arm_imu.guiding)
+
+    @property
+    def refinding(self):
+        return self._refinding and self.recovering
+
+    def red_dot_reset_due(self, frame_time, visible):
+        """Request an arms-down restart once per continuous red dot."""
+        if not visible or not self.recovering:
+            self._red_since = None
+        elif self._red_since is None:
+            self._red_since = frame_time
+        elif frame_time - self._red_since >= 2.0:
+            self._red_since = float("inf")
+            return True
+        return False
+
+    def begin_refind(self):
+        if not self.calibrating and not (self.arm_imu and self.arm_imu.guiding):
+            self._lose_pose()
+            self._refinding = True
+            self._last_pose_time = None
+
+    @staticmethod
+    def _recovery_score(landmarks, raw, width, height):
+        """Return distance from center for a geometrically plausible camera pose."""
+        if raw is None or any(
+            min(getattr(landmarks[i], "visibility", 0) or 0,
+                getattr(landmarks[i], "presence", 1) or 0) < MIN_SHARED_ARM_VISIBILITY
+            for i in RECOVERY_JOINTS
+        ):
+            return float("inf")
+
+        shoulders, hips, span, widths = torso_geometry(raw)
+        if (span <= 8 or min(widths) <= 3 or np.any(raw[[11, 12], 1] >= raw[[23, 24], 1])
+                or WireframeValidator._torso_sides_conflict(raw, widths[0])):
+            return float("inf")
+        frame_size = np.array([width, height])
+        offset = (shoulders + hips) / (2 * frame_size) - .5
+        if np.any(np.abs(offset) > RECOVERY_CENTER_MARGIN):
+            return float("inf")
+
+        for limbs, limit in ((ARMS, widths[0]), (LEGS, span)):
+            for root, middle, tip in limbs:
+                lengths = np.linalg.norm(np.diff(raw[[root, middle, tip]], axis=0), axis=1)
+                if np.any((lengths <= 0) | (lengths > limit)):
+                    return float("inf")
+        return float(np.linalg.norm(offset))
+
+    def select_pose(self, poses, width, height):
+        """Prefer the most centered plausible pose during recovery."""
+        if not poses:
+            return None
+        if self.recovering and len(poses) > 1:
+            return min(range(len(poses)), key=lambda i: self._recovery_score(
+                poses[i], self._camera_points(poses[i], width, height), width, height))
+        if len(poses) > 1 and self.last_good_center is not None:
+            return min(range(len(poses)), key=lambda i: np.linalg.norm(
+                np.mean([(poses[i][j].x * width, poses[i][j].y * height) for j in TORSO], axis=0)
+                - self.last_good_center))
+        return 0
+
     def last_good_age(self, frame_time):
         if self.last_good_time is None:
             return None
@@ -115,19 +192,29 @@ class WireframeValidator:
 
     def restart_calibration(self, arm_imu):
         self.arm_imu = arm_imu
-        self._reset_tracking()
-
-    def _reset_tracking(self):
         self.proportions = None
         self.shared_standing_hold = None
         self.shoulder_width = None
+        self._calibration = StandingCalibration()
+        self.reset_tracking()
+
+    def reset_tracking(self):
+        """Forget the current pose while keeping calibration."""
+        self._reset_tracking()
+        self._last_pose_time = None
+        self.wireframes.raw = None
+        self.detected_points = None
+
+    def _reset_tracking(self):
+        self.recovery_status = ""
         self.last_good_time = None
         self.last_good_center = None
         self.approved_points = None
         self.jump_joints = ()
         self.imu_modes = {}
+        self._red_since = None
+        self._refinding = False
         self._lost = False
-        self._calibration = StandingCalibration()
         self._smooth_history.clear()
         for history in self._measured_history.values():
             history.clear()
@@ -135,6 +222,11 @@ class WireframeValidator:
         self._joint_good_times.fill(-np.inf)
         self._previous_shorts.clear()
         self._recovery_candidates.clear()
+        self._pending_limbs.clear()
+        self._turn_observations = deque(maxlen=20)
+        self._torso_turn_until = float("-inf")
+        self._torso_turn_cooldown = float("-inf")
+        self._turn_imu_support = False
         self._hip_order = 0
         self._hip_order_time = None
         self._arm_turn_until = float("-inf")
@@ -149,7 +241,7 @@ class WireframeValidator:
             lengths.clear()
         self.wireframes = Wireframes(raw=self.wireframes.raw)
 
-    def update(self, landmarks, pose_time, frame_time, width, height, *, imu_samples=None, emg_rms=None, emg_scales=None):
+    def update(self, landmarks, pose_time, frame_time, width, height, *, imu_samples=None, emg_rms=None, emg_scales=None, pause_sweeps=False):
         raw = self._camera_points(landmarks, width, height)
         self.wireframes.raw = raw
         self.detected_points = self._pixels(raw) if raw is not None else None
@@ -161,21 +253,22 @@ class WireframeValidator:
         self._average(frame_time)
         if self.calibrating:
             calibration = self._calibration.observe(
-                raw, pose_time, frame_time, width, height, self.arm_imu, imu_samples,
+                raw, pose_time, frame_time, width, height,
+                self.arm_imu, imu_samples, landmarks=landmarks,
             )
             if calibration is None:
                 return self._hide(frame_time, "bad" if landmarks else "null")
             self.proportions, self.shoulder_width = calibration
-            self.shared_standing_hold = dict(pose_time=pose_time, started=self._calibration.started,
-                                             points=raw.copy(), landmarks=tuple(landmarks),
-                                             imu_samples={name:list(packets) for name,packets in imu_samples.items()})
+            self.shared_standing_hold = self._calibration.accepted_hold
+            if self.shared_standing_hold is not None:
+                self.shared_standing_hold['landmarks']=tuple(landmarks)
             if self.arm_imu is not None and self.arm_imu.guiding:
                 return self._hide(frame_time, "bad")
             return self._seed(raw, pose_time, frame_time)
 
         if self.arm_imu is not None and self.arm_imu.guiding:
-            if raw is not None and upright(raw):
-                self.arm_imu.observe_sweeps(raw, pose_time, imu_samples, self.shoulder_width)
+            if not pause_sweeps and raw is not None and upright(raw):
+                self.arm_imu.observe_sweeps(raw, pose_time, imu_samples, self.shoulder_width, landmarks=landmarks)
                 if self.arm_imu.ready:
                     return self._seed(raw, pose_time, frame_time)
             return self._hide(frame_time, "bad" if landmarks else "null")
@@ -185,11 +278,15 @@ class WireframeValidator:
             return self.approved_points is not None
         if landmarks:
             self._last_pose_time = pose_time
+        if self.recovering:
+            return self._recover_person(landmarks, raw, pose_time, frame_time, width, height)
+
         if raw is None or not upright(raw):
             return self._hide(frame_time, "bad" if landmarks else "null")
 
         self._update_hip_order(raw, pose_time)
-        torso_scale, torso_reason = self._recovery_torso(raw, pose_time)
+        turn_active=self._observe_torso_turn(raw,pose_time,imu_samples)
+        torso_scale, _ = self._recovery_torso(raw, pose_time)
         torso_ready = False
         if torso_scale is not None:
             torso_ready = self._recovery_consistent("torso", raw, pose_time, TORSO, torso_scale)
@@ -199,35 +296,23 @@ class WireframeValidator:
             for key in list(self._recovery_candidates):
                 if not key.startswith("occluded_elbow"):
                     self._recovery_candidates.pop(key, None)
-        if self._lost:
-            geometry_ok = torso_scale is not None and self._recovery_geometry(raw, BODY_INDICES, torso_scale)
-            pose_ready = geometry_ok and self._recovery_consistent(
-                "pose", raw, pose_time, BODY_INDICES, torso_scale,
-            )
-            if not geometry_ok:
-                self._recovery_candidates.pop("pose", None)
-            if not torso_ready or not pose_ready:
-                reason = torso_reason or ("waiting for plausible body proportions" if not geometry_ok
-                                          else "waiting for consistent camera poses")
-                checks = {index: JumpCheck(
-                    "recovery", "initial calibration", self.shoulder_width, self.shoulder_width,
-                    False, False, prediction_rejected=True, rejection_reason=f"quick recovery: {reason}",
-                ) for index in BODY_INDICES}
-                self._record(frame_time, "bad", np.ones(33, dtype=bool), checks)
-                return False
-            self.shoulder_width = torso_scale
-            self._clear_joint_history(BODY_INDICES)
-            self._smooth_history.clear()
-            self._good_history.clear()
-            self.wireframes = Wireframes(raw=raw)
-            self._recovery_candidates.clear()
-            return self._seed(raw, pose_time, frame_time, recovered=True)
-
         self.imu_modes = self.arm_imu.motion(imu_samples, pose_time, self.shoulder_width) if self.arm_imu else {}
         prediction, moving, velocity = self._predict(pose_time)
         self._bound_proportions(prediction)
         self.wireframes.prediction = prediction
         rejected, checks, distances = self._filter(raw, prediction, moving)
+        collapse=self._torso_inconsistency(raw)
+        if collapse or (turn_active and rejected[list(TORSO)].any()):
+            self._recovery_candidates.pop('torso',None)
+            torso_ready=False
+            trusted=self.wireframes.last_good
+            if trusted is not None:
+                translation=np.median(raw[list(TORSO)]-trusted[list(TORSO)],axis=0)
+                prediction[list(TORSO)]=trusted[list(TORSO)]+translation
+            for index in TORSO:
+                rejected[index]=True
+                checks[index].prediction_rejected=True
+                checks[index].rejection_reason=("turn grace: trusted torso preserved" if turn_active else collapse)
         wrist_returns = self._update_wrist_occlusion(landmarks, raw, rejected)
         for wrist in wrist_returns:
             rejected[wrist] = False
@@ -240,6 +325,11 @@ class WireframeValidator:
             raw, rejected, checks, forearms, pose_time, torso_scale if torso_ready else None,
         )
         recovered.update(self._reacquire_occluded_elbows(raw, rejected, checks, pose_time))
+        recovered.update(self._recover_pending_limbs(raw,landmarks,rejected,checks,pose_time,torso_ready))
+        for index in self._pending_limbs:
+            if index in forearms:
+                forearms[index].accepted=False
+                forearms[index].corrected_wrist=None
         for wrist in self.occluded_wrists:
             rejected[wrist] = True
             checks[wrist].prediction_rejected = True
@@ -248,14 +338,17 @@ class WireframeValidator:
                 forearms[wrist].accepted = False
                 forearms[wrist].corrected_wrist = None
         velocity[list(recovered)] = 0
-        if np.count_nonzero(rejected) > len(BODY_INDICES) / 2:
+        if np.count_nonzero(rejected) > len(BODY_INDICES) / 2 and not (turn_active or (torso_ready and not rejected[list(TORSO)].any())):
             self._record(frame_time, "bad", rejected, checks, distances, forearms)
             return self._lose_pose()
 
         smooth = raw.copy()
         for index in BODY_INDICES:
             if rejected[index]:
-                smooth[index] = prediction[index]
+                # Rejection excludes measurements from history, but must not pin
+                # a limb to an obsolete prediction. Follow the current camera
+                # point for display; calibrated geometry bounds still apply below.
+                smooth[index] = prediction[index] if index in TORSO else raw[index]
                 checks[index].display_position = tuple(smooth[index])
                 checks[index].trajectory_used = bool(moving[index])
             elif (not checks[index].camera_reacquired and not moving[index]
@@ -294,6 +387,16 @@ class WireframeValidator:
         self._save_good(smooth, rejected, forearms, frame_time)
         return True
 
+    def _recover_person(self, landmarks, raw, pose_time, frame_time, width, height):
+        if (not 0 <= frame_time - pose_time <= MAX_SAMPLE_GAP_S
+                or not np.isfinite(self._recovery_score(landmarks, raw, width, height))):
+            self._record(frame_time, "bad" if landmarks else "null")
+            return False
+
+        self._reset_tracking()
+        self.shoulder_width = float(np.linalg.norm(raw[11] - raw[12]))
+        return self._seed(raw, pose_time, frame_time, recovered=True)
+
     @staticmethod
     def _camera_points(landmarks, width, height):
         if len(landmarks) != 33:
@@ -308,18 +411,21 @@ class WireframeValidator:
 
     def _seed(self, raw, pose_time, frame_time, *, recovered=False):
         rejected = np.zeros(33, dtype=bool)
+        if recovered:
+            rejected[list(self._pending_limbs)]=True
         smooth = raw.copy()
-        for index in self._bound_proportions(smooth):
-            rejected[index] = True
+        if not recovered:
+            for index in self._bound_proportions(smooth):
+                rejected[index] = True
         self._last_pose_time = pose_time
         self._accept(smooth, rejected, {}, pose_time)
         checks = None
         if recovered:
             checks = {index: JumpCheck(
-                "recovery", "initial calibration", self.shoulder_width, self.shoulder_width,
+                "recovery", "camera reacquired", self.shoulder_width, self.shoulder_width,
                 False, False, camera_reacquired=not rejected[index],
                 prediction_rejected=bool(rejected[index]),
-                rejection_reason="display constrained by calibrated proportions" if rejected[index] else "",
+                rejection_reason="limb awaiting independent recovery" if rejected[index] else "",
                 display_position=tuple(smooth[index]),
             ) for index in BODY_INDICES}
         self._record(frame_time, "good", rejected, checks)
@@ -338,6 +444,7 @@ class WireframeValidator:
         self._protected_arms.clear()
         self._direction_evidence.clear()
         self._lost = True
+        self.recovery_status = "Move toward the center of the frame"
         for history in self._measured_history.values():
             history.clear()
         self.imu_modes = {}
@@ -360,17 +467,124 @@ class WireframeValidator:
             self._arm_turn_until = pose_time + ARM_TURN_GRACE_S
         self._hip_order = order
 
+    def _observe_torso_turn(self,raw,pose_time,imu_samples):
+        """Camera motion is required; bilateral acceleration only supports a turn."""
+        shoulders,hips,span,widths=torso_geometry(raw)
+        center=(shoulders+hips)/2
+        history=self._turn_observations
+        if history and not 0<pose_time-history[-1][0]<=.20:
+            history.clear()
+        while history and pose_time-history[0][0]>.6:
+            history.popleft()
+        # Compare sensor-frame acceleration changes; do not equate activity to yaw.
+        supported=[]
+        for limb in ('left_forearm','right_forearm'):
+            packets={}
+            for packet in imu_samples.get(limb,()):
+                t=packet.get('host_aligned_time')
+                a=np.asarray(packet.get('accel',()),float)
+                if (packet.get('clock_ready') and t is not None and 0<=pose_time-t<=.30
+                        and a.shape==(3,) and np.all(np.isfinite(a))):
+                    packets[t]=a
+            values=[packets[t] for t in sorted(packets)]
+            supported.append(len(values)>=3 and max(np.linalg.norm(a-values[0]) for a in values)>.8)
+        self._turn_imu_support=all(supported)
+        history.append((pose_time,center.copy(),span,widths.copy(),
+                        float(raw[12,0]-raw[11,0]),float(raw[24,0]-raw[23,0])))
+        stable_location=(span>8 and len(history)>=3 and
+                         all(np.linalg.norm(b[1]-a[1])<.35*self.shoulder_width for a,b in zip(history,list(history)[1:]))
+                         and all(.8<=span/max(item[2],1.)<=1.25 for item in history))
+        if not stable_location:
+            return False
+        if pose_time<=self._torso_turn_until:
+            return True
+        if pose_time<self._torso_turn_cooldown or pose_time-history[0][0]<.06:
+            return False
+        width_series=np.asarray([item[3] for item in history])
+        declines=np.sum(np.diff(width_series,axis=0)<-.015*self.shoulder_width,axis=0)
+        narrowing=np.max(width_series,axis=0)-widths>.12*self.shoulder_width
+        order_change=any(history[0][j]*history[-1][j]<0
+                         and abs(history[0][j])>.08*self.shoulder_width for j in (4,5))
+        camera_evidence=order_change or bool(np.any(narrowing & (declines>=2)))
+        # Acceleration can confirm a smaller multi-frame narrowing, never a static collapse.
+        assisted=self._turn_imu_support and bool(np.any((np.max(width_series,axis=0)-widths>.08*self.shoulder_width)&(declines>=2)))
+        if camera_evidence or assisted:
+            self._torso_turn_until=pose_time+1.2
+            self._torso_turn_cooldown=pose_time+1.4
+            self._arm_turn_until=max(self._arm_turn_until,self._torso_turn_until)
+            return True
+        return False
+
+    @staticmethod
+    def _torso_sides_conflict(raw, shoulder_width):
+        shoulder_order = raw[12, 0] - raw[11, 0]
+        hip_order = raw[24, 0] - raw[23, 0]
+        return (shoulder_order * hip_order < 0
+                and min(abs(shoulder_order), abs(hip_order)) > .15 * shoulder_width)
+
+    def _torso_inconsistency(self, raw):
+        _,_,span,widths=torso_geometry(raw)
+        if span<=8 or not np.all(np.isfinite(raw[list(TORSO)])):
+            return 'invalid torso geometry'
+        expected=np.array([self.proportions['shoulder_width'],self.proportions['hip_width']])
+        relative=widths/span/expected
+        if min(relative)<.05 or max(relative)>1.8:
+            return 'torso width collapsed or implausibly expanded'
+        if min(relative)/max(relative)<.40:
+            return 'inconsistent hip/shoulder collapse'
+        if self._torso_sides_conflict(raw, self.shoulder_width):
+            return 'inconsistent torso left/right assignment'
+        for side,shoulder,hip in [('left',11,23),('right',12,24)]:
+            ratio=np.linalg.norm(raw[hip]-raw[shoulder])/span
+            if not .55<=ratio<=1.6:
+                return 'inconsistent torso side geometry'
+        return ''
+
+    def _recover_pending_limbs(self,raw,landmarks,rejected,checks,pose_time,torso_ready):
+        recovered=set()
+        parents={b:a for name,(a,b) in BODY_SEGMENTS.items() if name not in ('shoulder_width','hip_width','left_torso','right_torso')}
+        for index in list(BODY_INDICES):
+            if index not in self._pending_limbs:
+                continue
+            parent=parents.get(index)
+            lm=landmarks[index]
+            eligible=(torso_ready and parent is not None and parent not in self._pending_limbs
+                      and not rejected[parent] and index not in self.occluded_wrists
+                      and min(float(getattr(lm,'visibility',0.) or 0.),float(getattr(lm,'presence',1.) or 0.))>=.65
+                      and self._recovery_geometry(raw,(index,),self.shoulder_width))
+            key=f'pending{index}'
+            if eligible and self._recovery_consistent(key,raw,pose_time,(parent,index),self.shoulder_width):
+                self._pending_limbs.remove(index)
+                self._clear_joint_history((index,))
+                rejected[index]=False
+                checks[index].camera_reacquired=True
+                checks[index].prediction_rejected=False
+                checks[index].rejection_reason=''
+                recovered.add(index)
+            else:
+                if not eligible:self._recovery_candidates.pop(key,None)
+                rejected[index]=True
+                checks[index].prediction_rejected=True
+                checks[index].rejection_reason='limb awaiting independent recovery'
+        return recovered
+
     def _recovery_torso(self, raw, pose_time):
         """Match the original torso shape at a new translation and scale."""
         _, _, span, widths = torso_geometry(raw)
         if span <= 1 or not upright(raw):
             return None, "invalid torso"
-        expected = np.array([self.proportions["shoulder_width"], self.proportions["hip_width"]])
-        if np.any(np.abs(widths / span / expected - 1) > RECOVERY_TORSO_TOLERANCE):
-            return None, "torso aspect ratios differ from initial calibration"
-        scale = span * self.proportions["shoulder_width"]
-        if not .5 <= scale / self.shoulder_width <= 2.0:
-            return None, "torso scale changed too far"
+        reason=self._torso_inconsistency(raw)
+        if reason:
+            return None,reason
+        expected=np.array([self.proportions['shoulder_width'],self.proportions['hip_width']])
+        ratios=widths/span/expected
+        # Both widths may foreshorten coherently in a profile view.
+        if np.any(ratios<.08) or np.any(ratios>1.5):
+            return None,'torso aspect ratios differ from initial calibration'
+        reference_span=np.mean([self.proportions['left_torso'],self.proportions['right_torso']])
+        scale=span*self.proportions['shoulder_width']/reference_span
+        if not .35<=scale/self.shoulder_width<=3.:
+            return None,'torso scale changed too far'
         if self.last_good_center is not None:
             center = np.mean(raw[list(TORSO)], axis=0)
             age = self.last_good_age(pose_time) or 0.
@@ -845,6 +1059,8 @@ class WireframeValidator:
         self._smooth_history.append((pose_time, state))
         self.wireframes.smooth = smooth
         self.approved_points = self._pixels(smooth)
+        self._red_since = None
+        self._refinding = False
         self._lost = False
         shorts = {wrist for wrist, check in forearms.items() if check.accepted}
         self.jump_joints = tuple(sorted(set(np.flatnonzero(rejected)) | shorts))

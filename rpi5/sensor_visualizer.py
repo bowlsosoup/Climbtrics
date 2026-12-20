@@ -8,27 +8,20 @@ from matplotlib.animation import FuncAnimation
 from matplotlib.widgets import RadioButtons
 
 from bluetooth import run_bluetooth
-from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS
+from sensors import sensor_history, sensor_lock, DEVICE_LOCATIONS, DEFAULT_BT_DEVICES
 
 
 # ================= SETTINGS =================
 
-# Add/remove devices here to choose which wearables connect (up to five).
-# None discovers by advertised name (imu-N or wearable-N). Alternatively,
-# supply a BLE address, as in main.py; RFCOMM ports are no longer used.
-BT_DEVICES = {
-    "climbtrics-imu-1": None,
-    "climbtrics-imu-2": None,
-    "climbtrics-imu-3": None,
-    "climbtrics-imu-4": None,
-    "climbtrics-imu-5": None,
-}
-
-DEVICE = next(iter(BT_DEVICES))
+# All five sources are displayed, including the two forwarded by IMU 3.
+DISPLAY_DEVICES = tuple(DEVICE_LOCATIONS)
+DEVICE = DISPLAY_DEVICES[0]
 
 WINDOW_SECONDS = 10
 UPDATE_INTERVAL_MS = 50
 RMS_WINDOW_SECONDS = 0.1
+RMS_AVERAGE_SECONDS = 3.0
+RMS_AVERAGE_REFRESH_SECONDS = 0.5
 
 MAX_IMU_SAMPLES = 3000
 MAX_EMG_SAMPLES = 20000
@@ -62,7 +55,7 @@ def make_data():
 
 device_data = {
     name: make_data()
-    for name in BT_DEVICES
+    for name in DISPLAY_DEVICES
 }
 
 start_time = time.monotonic()
@@ -119,7 +112,7 @@ def update_sensor_data():
                 "IMU": list(sensor_history[name]["IMU"]),
                 "SEMG": list(sensor_history[name]["SEMG"]),
             }
-            for name in BT_DEVICES
+            for name in DISPLAY_DEVICES
         }
 
     for name, streams in snapshots.items():
@@ -274,6 +267,11 @@ line_rms, = ax4.plot(
 )
 
 ax4.legend(loc="upper right")
+rms_average_text = ax4.text(
+    0.02, 0.95, "3 s average: --", transform=ax4.transAxes,
+    va="top", bbox=dict(facecolor="white", edgecolor="none", alpha=0.85),
+)
+last_rms_average_update = float("-inf")
 
 
 # ================= DEVICE SELECTOR =================
@@ -284,7 +282,7 @@ selector_ax = fig.add_axes(
 
 selector_ax.set_title("Wearable")
 
-device_names = list(BT_DEVICES.keys())
+device_names = list(DISPLAY_DEVICES)
 
 radio = RadioButtons(
     selector_ax,
@@ -294,9 +292,11 @@ radio = RadioButtons(
 
 
 def select_device(label):
-    global DEVICE
+    global DEVICE, last_rms_average_update
 
     DEVICE = label
+    last_rms_average_update = float("-inf")
+    rms_average_text.set_text("3 s average: --")
     print(f"Viewing {DEVICE} ({DEVICE_LOCATIONS[DEVICE]})")
 
     # Clear previous device from screen immediately
@@ -316,6 +316,7 @@ radio.on_clicked(select_device)
 # ================= PLOT UPDATE =================
 
 def update(frame):
+    global last_rms_average_update
 
     update_sensor_data()
 
@@ -348,7 +349,16 @@ def update(frame):
 
     # -------- RMS --------
 
-    line_rms.set_data(rms_t, list(data["rms"]))
+    rms_values = list(data["rms"])
+    line_rms.set_data(rms_t, rms_values)
+    if current_time - last_rms_average_update >= RMS_AVERAGE_REFRESH_SECONDS:
+        last_rms_average_update = current_time
+        recent_rms = [
+            value for stamp, value in zip(rms_t, rms_values)
+            if current_time - RMS_AVERAGE_SECONDS <= stamp <= current_time
+        ]
+        average_label = f"{sum(recent_rms) / len(recent_rms):.2f} ADC counts" if recent_rms else "--"
+        rms_average_text.set_text(f"3 s average: {average_label}")
 
     # -------- Axis Limits --------
 
@@ -379,7 +389,7 @@ def update(frame):
     return (
         line_ax, line_ay, line_az,
         line_roll, line_pitch, line_yaw,
-        line_emg, line_rms
+        line_emg, line_rms, rms_average_text
     )
 
 
@@ -389,7 +399,7 @@ stop_event = threading.Event()
 
 bt_thread = threading.Thread(
     target=run_bluetooth,
-    args=(stop_event, BT_DEVICES),
+    args=(stop_event, dict.fromkeys(DEFAULT_BT_DEVICES)),
     name="BLEReceiver",
     daemon=True
 )

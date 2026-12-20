@@ -1,4 +1,4 @@
-"""Camera-supervised calibration and short-horizon prediction for IMUs 1 and 2."""
+"""Camera-supervised calibration and short-horizon prediction for the forearm IMUs."""
 
 from collections import deque
 from dataclasses import dataclass
@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from imu_phase import PHASE_MIN_PEAK_M_S2, WaveformMonitor
+from wearable_layout import IMU_NUMBER_BY_LIMB
+from held_pose_alignment import unit
 
 FOREARM_IMUS = {
     "left_forearm": (11, 13, 15),
@@ -73,7 +75,7 @@ def recent_features(samples, pose_time, baseline):
 
 
 class ArmAcceleration:
-    def __init__(self):
+    def __init__(self, sweep_calibration=None):
         self.stage = "baseline"
         self._baseline_start = None
         self._baseline_samples = {limb: {} for limb in FOREARM_IMUS}
@@ -89,6 +91,8 @@ class ArmAcceleration:
         self._observations = {limb: deque() for limb in FOREARM_IMUS}
         self._training = {limb: deque(maxlen=2000) for limb in FOREARM_IMUS}
         self._models = {}
+        self.quaternion_sweeps={limb:deque(maxlen=600) for limb in FOREARM_IMUS}
+        self._quaternion_seen=dict.fromkeys(FOREARM_IMUS,float("-inf"))
         self._velocity_training = {limb: deque(maxlen=2000) for limb in FOREARM_IMUS}
         self._velocity_models = {}
         self._last_hints = {}
@@ -98,6 +102,41 @@ class ArmAcceleration:
         self._sweep_camera = {limb: [] for limb in FOREARM_IMUS}
         self._sweep_peaks = {limb: [] for limb in FOREARM_IMUS}
         self._y_polarity = dict.fromkeys(FOREARM_IMUS, 1)
+        self._reuse_sweeps = sweep_calibration is not None
+        if self._reuse_sweeps:
+            self._load_sweeps(sweep_calibration)
+
+    def export_sweeps(self):
+        """Return the learned models and turn polarity, excluding the live baseline."""
+        return {
+            "acceleration": {limb: [array.tolist() for array in model]
+                             for limb, model in self._models.items() if model is not None},
+            "velocity": {limb: [array.tolist() for array in model]
+                         for limb, model in self._velocity_models.items()},
+            "y_polarity": self._y_polarity.copy(),
+        }
+
+    def _load_sweeps(self, data):
+        polarity = data["y_polarity"]
+        if set(polarity) != set(FOREARM_IMUS) or any(value not in (-1, 1) for value in polarity.values()):
+            raise ValueError("invalid arm sweep turn polarity")
+        self._y_polarity.update(polarity)
+        for kind, models in (("acceleration", self._models), ("velocity", self._velocity_models)):
+            for limb, model in data[kind].items():
+                arrays = tuple(np.asarray(value, dtype=float) for value in model)
+                center, scale, *coefficients = arrays
+                if kind == "acceleration":
+                    shapes_valid = [value.shape for value in coefficients] == [(6, 4)]
+                else:
+                    shapes_valid = (len(coefficients) == 2 and coefficients[0].ndim == 2
+                                    and coefficients[0].shape[1] == 6
+                                    and 9 <= len(coefficients[0]) <= 2000
+                                    and coefficients[1].shape == (len(coefficients[0]), 2, 2))
+                if (limb not in FOREARM_IMUS or center.shape != (6,) or scale.shape != (6,)
+                        or not shapes_valid or not all(np.isfinite(value).all() for value in arrays)
+                        or np.any(scale <= 0)):
+                    raise ValueError(f"invalid {kind} sweep model for {limb}")
+                models[limb] = arrays
 
     @property
     def guiding(self):
@@ -110,9 +149,11 @@ class ArmAcceleration:
     @property
     def instructions(self):
         if self.stage == "baseline":
+            left = IMU_NUMBER_BY_LIMB["left_forearm"]
+            right = IMU_NUMBER_BY_LIMB["right_forearm"]
             return (
                 "Stand still, arms at sides",
-                "Hold for 2 seconds with IMUs 1 and 2 connected",
+                f"Hold for 2 seconds with forearm IMUs {left} and {right} connected",
                 "Mount inside each forearm, 1/3 of the way from elbow to wrist",
             )
         if self.stage == "overhead":
@@ -162,10 +203,24 @@ class ArmAcceleration:
             noise = np.linalg.norm(readings - self.baseline[limb], axis=1)
             self.motion_threshold[limb] = max(MIN_MOTION_M_S2, 3 * float(np.quantile(noise, 0.9)))
         self._waveforms = {limb: WaveformMonitor(baseline) for limb, baseline in self.baseline.items()}
-        self.stage = "overhead"
+        self.stage = "ready" if self._reuse_sweeps else "overhead"
         return True
 
-    def observe_sweeps(self, xy, pose_time, samples, shoulder_width):
+    def accept_shared_baseline(self, hold):
+        """Derive validator motion baselines from the jointly accepted packet set."""
+        self._baseline_start=hold['started']
+        for limb in self._baseline_samples:
+            packets=hold['imu_samples'][limb]
+            values={p['host_aligned_time']:np.asarray(p['accel'],float) for p in packets}
+            self._baseline_samples[limb]=values
+            readings=np.asarray(list(values.values()))
+            self.baseline[limb]=np.median(readings,axis=0)
+            noise=np.linalg.norm(readings-self.baseline[limb],axis=1)
+            self.motion_threshold[limb]=max(MIN_MOTION_M_S2,3*float(np.quantile(noise,.9)))
+        self._waveforms={limb:WaveformMonitor(baseline) for limb,baseline in self.baseline.items()}
+        self.stage = "ready" if self._reuse_sweeps else "overhead"
+
+    def observe_sweeps(self, xy, pose_time, samples, shoulder_width, *, landmarks=None):
         """Confirm camera endpoints independently of asynchronous IMU batches."""
         if not self.guiding or pose_time <= self._last_pose:
             return
@@ -173,6 +228,30 @@ class ArmAcceleration:
             self._endpoint_frames = 0
         self._last_pose = pose_time
         self._update_waveforms(samples, pose_time)
+        if landmarks is not None:
+            for limb,(_,elbow,wrist) in FOREARM_IMUS.items():
+                if any(min(float(getattr(landmarks[i],'visibility',0.) or 0.),
+                           float(getattr(landmarks[i],'presence',1.) or 0.))<.8 for i in (elbow,wrist)):
+                    continue
+                ray=np.asarray(xy[wrist])-np.asarray(xy[elbow])
+                if np.linalg.norm(ray)<.18*shoulder_width:
+                    continue
+                packets=[p for p in samples.get(limb,()) if p.get('clock_ready')
+                         and p.get('host_aligned_time') is not None
+                         and abs(p['host_aligned_time']-pose_time)<=.04]
+                packet=min(packets,key=lambda p:abs(p['host_aligned_time']-pose_time),default=None)
+                if packet is None or packet['host_aligned_time']<=self._quaternion_seen[limb]:
+                    continue
+                q=np.asarray(packet.get('quaternion',()),float)
+                if q.shape!=(4,) or not np.all(np.isfinite(q)) or not .8<=np.linalg.norm(q)<=1.2:
+                    continue
+                self._quaternion_seen[limb]=packet['host_aligned_time']
+                bucket=self.quaternion_sweeps[limb]
+                same_stage=[o for o in bucket if o['stage']==self.stage]
+                if len(same_stage)>=300:
+                    bucket.remove(same_stage[0])  # Keep evidence from both stages.
+                self.quaternion_sweeps[limb].append(dict(time=pose_time,quaternion=unit(q).tolist(),
+                                                       camera_direction=unit(ray).tolist(),stage=self.stage))
         if self.stage == "overhead":
             for limb, (_, _, wrist) in FOREARM_IMUS.items():
                 self._sweep_camera[limb].append((pose_time, float(xy[wrist, 1])))

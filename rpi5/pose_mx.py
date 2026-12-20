@@ -786,6 +786,23 @@ class MxPoseLandmarker:
         self._reset_tracking()
         self._detector.reset()
 
+    def reset_detection(self):
+        """Release the current crop and search for a person on the next frame."""
+        with self._cond:
+            # A fresh search must also consider the person in the previous crop.
+            self._candidate_roi = None
+            self._rejected_regions.clear()
+            self._drop_tracking()
+
+    def reject_pose(self, result):
+        """Release an unverified crop so the detector can try another person."""
+        with self._cond:
+            if result is not self._result or self._roi is None:
+                return False
+            self._candidate_roi = self._roi
+            self._drop_tracking()
+            return True
+
     def close(self):
         self._stop.set()
         with self._cond:

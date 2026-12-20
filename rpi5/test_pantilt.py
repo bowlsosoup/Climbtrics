@@ -3,6 +3,7 @@
 import math
 import time
 import unittest
+from unittest.mock import patch
 
 from pantilt import PanTilt, PAN_MIN, PAN_MAX, TILT_MIN, TILT_MAX, _Axis
 
@@ -18,12 +19,15 @@ class Clock:
 class PWM:
     def __init__(self, **kwargs):
         self.values = []
-        self.stopped = False
+        self.stopped = True
 
     def start(self, duty):
+        self.stopped = False
         self.values.append(duty)
 
     def change_duty_cycle(self, duty):
+        if self.stopped:
+            raise AssertionError("PWM duty changed while output was off")
         self.values.append(duty)
 
     def stop(self):
@@ -33,6 +37,8 @@ class PWM:
 class PanTiltTests(unittest.TestCase):
     def make_controller(self, **kwargs):
         clock = Clock()
+        kwargs.setdefault("pan_enabled",True)
+        kwargs.setdefault("pan_continuous",False)
         controller = PanTilt(pwm_factory=PWM, clock=clock, start_thread=False, **kwargs)
         self.addCleanup(controller.close, recenter=False)
         return controller, clock
@@ -43,6 +49,24 @@ class PanTiltTests(unittest.TestCase):
             clock.now += .02
             with controller._lock:
                 controller._tick(clock.now, .02)
+
+    def test_upward_tilt_status_follows_tracking_command(self):
+        controller, clock = self.make_controller(error_tau=0, kd_tilt=0)
+        controller.update(0, -.5)
+        self.tick(controller, clock, 10)
+        self.assertTrue(controller.tilt_command_up)
+
+        controller.update(0, .5)
+        previous_pulse = controller.tilt_us
+        self.tick(controller, clock)
+        self.assertGreater(controller.tilt_us, previous_pulse)
+        self.assertFalse(controller.tilt_command_up)
+
+        controller.update(0, -.5)
+        self.tick(controller, clock)
+        self.assertTrue(controller.tilt_command_up)
+        clock.now += controller.target_timeout
+        self.assertFalse(controller.tilt_command_up)
 
     def test_tracking_does_not_depend_on_observation_rate(self):
         results = []
@@ -169,7 +193,7 @@ class PanTiltTests(unittest.TestCase):
         self.assertEqual(fast._mode, "hold")
 
     def test_background_thread_has_no_camera_triggered_bursts(self):
-        controller = PanTilt(pwm_factory=PWM, rate_hz=50)
+        controller = PanTilt(pwm_factory=PWM, rate_hz=50, pan_enabled=True, pan_continuous=False)
         try:
             started = time.monotonic()
             while time.monotonic() - started < .15:
@@ -184,3 +208,166 @@ class PanTiltTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DisabledPanTests(unittest.TestCase):
+    def test_disabled_pan_never_outputs_a_position_pulse(self):
+        controller=PanTilt(pwm_factory=PWM,clock=Clock(),start_thread=False,pan_enabled=False,pan_continuous=False)
+        try:
+            controller.move_to(pan_us=PAN_MAX,tilt_us=1500)
+            controller.center()
+            self.assertEqual(controller._pan.values,[])
+            self.assertTrue(controller._pan.stopped)
+            self.assertTrue(controller._tilt.values)
+        finally:
+            controller.close(recenter=False)
+
+class ContinuousPanTests(unittest.TestCase):
+    def make_controller(self):
+        clock=Clock()
+        controller=PanTilt(pwm_factory=PWM,clock=clock,start_thread=False,pan_continuous=True)
+        self.addCleanup(controller.close,recenter=False)
+        return controller,clock
+
+    def tick(self,p,c,n):
+        for _ in range(n):
+            c.now+=.02;p._tick(c.now,.02)
+
+    def test_start_hold_and_center_leave_pan_pwm_off(self):
+        p, c = self.make_controller()
+        self.assertTrue(p._pan.stopped)
+        p.set_pan_neutral(1490)
+        p.move_to(tilt_us=1600)
+        self.assertEqual(p._pan.values, [])
+
+        p.update(.8, 0., timestamp=c.now)
+        self.tick(p, c, 4)
+        self.assertFalse(p._pan.stopped)
+        p.hold()
+        self.assertTrue(p._pan.stopped)
+        p.pulse_pan(-20, .2)
+        self.assertFalse(p._pan.stopped)
+        p.center()
+        self.assertTrue(p._pan.stopped)
+
+    def test_control_loop_disables_pan_pwm_on_error(self):
+        p, _ = self.make_controller()
+        p.pulse_pan(120, .1)
+        self.assertFalse(p._pan.stopped)
+        with patch.object(p, "_tick", side_effect=RuntimeError("control error")):
+            with self.assertRaisesRegex(RuntimeError, "control error"):
+                p._loop()
+        self.assertTrue(p._pan.stopped)
+
+    def test_stale_camera_and_timed_test_stop_pan(self):
+        p,c=self.make_controller()
+        p.update(.8,0.,timestamp=c.now);self.tick(p,c,25)
+        self.assertTrue(p._pan.stopped)
+        p.pulse_pan(20,.1);self.tick(p,c,8)
+        self.assertTrue(p._pan.stopped)
+
+    def test_position_and_search_commands_are_rejected(self):
+        p,c=self.make_controller()
+        with self.assertRaises(ValueError):p.move_to(pan_us=1300)
+        with self.assertRaises(ValueError):p.set_target(pan_us=1300)
+        with self.assertRaises(ValueError):p.search()
+        with self.assertRaises(ValueError):p.pulse_pan(200,1.)
+        p.set_pan_neutral(1490)
+        self.assertEqual(p.pan_us,1490)
+
+class ManualContinuousPulseTests(unittest.TestCase):
+    def test_manual_pulse_starts_immediately_and_can_be_repeated(self):
+        clock=Clock();p=PanTilt(pwm_factory=PWM,clock=clock,start_thread=False,pan_continuous=True)
+        try:
+            p.pulse_pan(20,.5)
+            self.assertEqual(p.pan_us,1520.)
+            self.assertAlmostEqual(p._pan.values[-1],7.6)
+            for _ in range(28):clock.now+=.02;p._tick(clock.now,.02)
+            self.assertEqual(p.pan_us,1500.)
+            p.pulse_pan(-20,.2)
+            self.assertEqual(p.pan_us,1480.)
+            with self.assertRaises(ValueError):p.pulse_pan(20,.6)
+        finally:p.close(recenter=False)
+
+
+class BidirectionalPanPulseTests(unittest.TestCase):
+    def test_positive_and_negative_offsets_are_symmetric_about_calibrated_stop(self):
+        clock=Clock();p=PanTilt(pwm_factory=PWM,clock=clock,start_thread=False,pan_continuous=True)
+        try:
+            p.set_pan_neutral(1400)
+            p.pulse_pan(120,.2)
+            self.assertEqual(p.pan_us,1520.)
+            self.assertAlmostEqual(p._pan.values[-1],7.6)
+            p.pulse_pan(-120,.2)
+            self.assertEqual(p.pan_us,1280.)
+            self.assertAlmostEqual(p._pan.values[-1],6.4)
+            p.hold();self.assertEqual(p.pan_us,1400.)
+            p.set_pan_neutral(1800);p.pulse_pan(200,.2)
+            self.assertEqual(p.pan_us,2000.)
+        finally:p.close(recenter=False)
+
+
+class TrackingPanWorkingPulseTests(unittest.TestCase):
+    def test_camera_tracking_uses_the_physically_verified_pulses(self):
+        for error,expected in [(.6,1620.),(-.6,1380.)]:
+            clock=Clock();p=PanTilt(pwm_factory=PWM,clock=clock,start_thread=False,pan_continuous=True)
+            try:
+                p.update(error,0.,timestamp=clock.now)
+                clock.now+=.02;p._tick(clock.now,.02)
+                self.assertEqual(p.pan_us,expected)
+                p.hold();self.assertEqual(p.pan_us,1500.)
+            finally:p.close(recenter=False)
+
+    def test_pulse_tracking_continues_after_multiple_seconds_of_motion(self):
+        clock = Clock()
+        p = PanTilt(pwm_factory=PWM, clock=clock, start_thread=False,
+                    pan_continuous=True, pan_pulse_tracking=True)
+        self.addCleanup(p.close, recenter=False)
+
+        def track(errors):
+            for error in errors:
+                clock.now += .02
+                p.update(error, 0., timestamp=clock.now)
+                p._tick(clock.now, .02)
+
+        track([.8] * 150)
+        self.assertGreater(len(p._pan.values), 10)
+        self.assertTrue(all(d > 7.5 for d in p._pan.values))
+        previous_count = len(p._pan.values)
+        track([-.8] * 100)
+        self.assertTrue(any(d < 7.5 for d in p._pan.values[previous_count:]))
+
+
+class SettledPanTrackingTests(unittest.TestCase):
+    def test_pulses_stop_and_wait_for_new_camera_observation(self):
+        clock=Clock();p=PanTilt(pwm_factory=PWM,clock=clock,start_thread=False,
+                              pan_continuous=True,pan_pulse_tracking=True,deadband=.08)
+        try:
+            p.update(.3,0.,timestamp=clock.now)
+            clock.now+=.02;p._tick(clock.now,.02)
+            self.assertEqual(p.pan_us,1620.)
+            for _ in range(5):clock.now+=.02;p._tick(clock.now,.02)
+            self.assertEqual(p.pan_us,1500.)
+            for _ in range(7):clock.now+=.02;p._tick(clock.now,.02)
+            self.assertEqual(p.pan_us,1500.)  # Old observation cannot start another pulse.
+            p.update(.3,0.,timestamp=clock.now);clock.now+=.02;p._tick(clock.now,.02)
+            self.assertEqual(p.pan_us,1620.)
+        finally:p.close(recenter=False)
+
+    def test_delayed_stationary_target_converges_without_repeated_reversals(self):
+        from collections import deque
+        clock=Clock();p=PanTilt(pwm_factory=PWM,clock=clock,start_thread=False,pan_sign=-1,
+                              pan_continuous=True,pan_pulse_tracking=True,deadband=.08)
+        error=.5;delayed=deque([error]*5,maxlen=5);directions=[]
+        try:
+            for _ in range(400):
+                p.update(delayed[0],0.,timestamp=clock.now)
+                clock.now+=.02;p._tick(clock.now,.02)
+                error+=p._pan_offset*.01*.02
+                delayed.append(error)
+                direction=1 if p._pan_offset>0 else -1 if p._pan_offset<0 else 0
+                if direction and (not directions or direction!=directions[-1]):directions.append(direction)
+            self.assertLess(abs(error),.12)
+            self.assertLessEqual(len(directions),3)
+            self.assertEqual(p.pan_us,1500.)
+        finally:p.close(recenter=False)

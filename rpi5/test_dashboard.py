@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -23,6 +23,7 @@ from dashboard_review import build_report
 from pose_layout import BODY_INDICES
 from pose_motion import JumpCheck
 from wireframe_csv import WireframeCSV
+from wearable_layout import IMU_PLACEMENTS, LEGACY_IMU_PLACEMENTS
 from wireframe_validation import PoseFrame
 
 
@@ -35,8 +36,8 @@ class DashboardTests(unittest.TestCase):
         self.path = self.recordings / 'wireframe_test.csv'
         self.addCleanup(self.temp.cleanup)
 
-    def fixture(self, emg=True, arm=True):
-        writer = WireframeCSV(output_path=self.path)
+    def fixture(self, emg=True, arm=True, imu_devices=IMU_PLACEMENTS):
+        writer = WireframeCSV(output_path=self.path, imu_devices=imu_devices)
         points = np.zeros((33, 2)); points[list(BODY_INDICES)] = [100, 120]
         for n in range(20):
             stamp = 100 + n * .02
@@ -61,6 +62,37 @@ class DashboardTests(unittest.TestCase):
                          fusion_metadata={15: {'source': 'imu', 'decision': 'applied stable IMU override'}},
                          landmarks=[SimpleNamespace(visibility=.25, presence=.9) for _ in range(33)])
         writer.close()
+
+    def test_new_and_legacy_imu_columns_keep_their_body_placement(self):
+        self.fixture()
+        with self.path.open(newline="") as file:
+            row = next(csv.DictReader(file))
+        self.assertTrue(row["imu1_samples_json"])
+        self.assertEqual(row["imu4_samples_json"], "")
+        new_acceleration = Recording(self.path).metadata()["sensors"]["left_forearm"]["acceleration"]
+        self.assertTrue(new_acceleration)
+
+        self.path.unlink()
+        previous_placements = {**IMU_PLACEMENTS, 1: "right_calf", 4: "left_forearm"}
+        self.fixture(imu_devices=previous_placements)
+        previous = Recording(self.path).metadata()["sensors"]
+        self.assertEqual(previous["left_forearm"]["acceleration"], new_acceleration)
+        self.assertEqual(previous["right_calf"]["acceleration"], [])
+
+        self.path.unlink()
+        self.fixture(imu_devices=LEGACY_IMU_PLACEMENTS)
+        with self.path.open(newline="") as file:
+            reader = csv.DictReader(file)
+            columns = [name for name in reader.fieldnames if name != "imu_placements_json"]
+            rows = list(reader)
+        self.assertTrue(rows[0]["imu1_samples_json"])
+        with self.path.open("w", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+        legacy = Recording(self.path).metadata()["sensors"]
+        self.assertEqual(legacy["left_forearm"]["acceleration"], new_acceleration)
+        self.assertEqual(legacy["right_calf"]["acceleration"], [])
 
     def wearable(self, filename='wearable.csv', shifted=False):
         path = self.wearables / filename
@@ -164,6 +196,16 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(recording.frames[0].elapsed, original_time)
         self.assertEqual(len(recording.extra), 19)
 
+    def test_review_keeps_playback_available_without_tracked_frames(self):
+        self.fixture()
+        recording = Recording(self.path)
+        for frame in recording.frames:
+            frame.label = "lost"
+        timeline = recording.metadata()["timeline"]
+        recording.keep_tracking()
+        self.assertEqual(recording.metadata()["timeline"], timeline)
+        self.assertIn("No tracked frames", recording.metadata()["review_notice"])
+
     def test_automatic_preparation_is_cached_and_does_not_reprocess(self):
         self.fixture()
         app = Dashboard(self.recordings, self.wearables)
@@ -191,6 +233,62 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(app.files(app.videos, '*.mp4'), {'climb_test.mp4': video})
         self.assertEqual(app.files(app.recordings, '*.mp4'), {})
         self.assertEqual(app.paths(self.path.name)[0], self.path)
+
+    def test_selected_recording_queues_ahead_of_further_background_work(self):
+        self.fixture()
+        background = self.path.with_name("wireframe_background.csv")
+        next_background = self.path.with_name("wireframe_next.csv")
+        for path in (background, next_background):
+            path.write_bytes(self.path.read_bytes())
+        for path in (self.path, background, next_background):
+            os.utime(path, (time.time() - 60, time.time() - 60))
+
+        app = Dashboard(self.recordings, self.wearables)
+        self.addCleanup(app.executor.shutdown)
+        started, release = threading.Event(), threading.Event()
+
+        def build(recording):
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError("Test did not release report generation")
+            return build_report(recording)
+
+        with patch("dashboard.build_report", side_effect=build):
+            try:
+                app.auto_status(background.name, background=True)
+                self.assertTrue(started.wait(2))
+                queued = app.auto_status(self.path.name)
+                self.assertEqual(queued["status"], "pending")
+                self.assertEqual(app.auto_status(self.path.name)["id"], queued["id"])
+                self.assertEqual(app.auto_status(next_background.name, background=True)["status"], "waiting")
+            finally:
+                release.set()
+            app.executor.shutdown()
+        self.assertEqual(app.auto_status(self.path.name)["status"], "complete")
+
+    def test_video_disconnect_does_not_send_a_second_response(self):
+        self.fixture()
+        video = self.recordings / "sample.mp4"
+        video.write_bytes(b"0123456789")
+        app = Dashboard(self.recordings, self.wearables)
+        self.addCleanup(app.executor.shutdown)
+        handler_class = handler_for(app)
+        for error in (BrokenPipeError, ConnectionResetError):
+            with self.subTest(error=error):
+                handler = handler_class.__new__(handler_class)
+                handler.path = "/api/video?id=sample.mp4"
+                handler.headers = {"Range": "bytes=2-5"}
+                handler.send_response = Mock()
+                handler.send_header = Mock()
+                handler.end_headers = Mock()
+                handler.wfile = Mock()
+                handler.wfile.write.side_effect = error
+                handler.json = Mock()
+                handler.do_GET()
+                handler.send_response.assert_called_once_with(206)
+                handler.wfile.write.assert_called_once_with(b"2345")
+                handler.json.assert_not_called()
+                self.assertTrue(handler.close_connection)
 
     def test_http_endpoints_validation_and_reprocess_job(self):
         self.fixture()

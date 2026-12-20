@@ -11,13 +11,13 @@ import time
 
 import cv2
 
-from bluetooth import run_ble
+from bluetooth import RELAY_CHILDREN, RELAY_DEVICE, run_ble
 from forearm_timing import DEVICE as FOREARM_DEVICE, LIMB as FOREARM_LIMB, ForearmTiming
 from forearm_video import ForearmVideo
 from pose_cpu import draw_pose, landmarks_to_points
 from pose_runtime import (POSE_BACKEND, CameraError, LatestPoseCamera, create_pose_landmarker,
                           is_live_camera, open_pose_camera, timed_pose)
-from sensors import (DEFAULT_BT_DEVICES, DEVICE_LOCATIONS, get_imu_frame_data,
+from sensors import (DEVICE_LOCATIONS, get_imu_frame_data,
                      get_imu_samples, wait_for_imu_samples)
 
 DEFAULT_IMU_WAIT_MS = 150.0
@@ -129,6 +129,8 @@ def run_diagnostic(args, recording):
     landmarker = None
     devices = () if args.no_ble else tuple(dict.fromkeys(args.devices))
     limbs = tuple(DEVICE_LOCATIONS[device] for device in devices)
+    targets = dict.fromkeys(RELAY_DEVICE if name in RELAY_CHILDREN.values() else name
+                            for name in devices)
     source = int(args.camera) if args.camera.isdecimal() else args.camera
     live = is_live_camera(source)
     on_frame = recording.capture if recording else None
@@ -138,7 +140,7 @@ def run_diagnostic(args, recording):
 
     def receive():
         try:
-            asyncio.run(run_ble(stop, dict.fromkeys(devices)))
+            asyncio.run(run_ble(stop, targets))
         except Exception as exc:
             ble_errors.append(exc)
             stop.set()
@@ -159,7 +161,7 @@ def run_diagnostic(args, recording):
                 worker.start()
             if forearm:
                 print(f"Forearm test. Stay near the Pi for at least {args.forearm_start_delay_s:g} s "
-                      "with IMU-1 on your left forearm. When prompted, step into view and hold "
+                      f"with {FOREARM_DEVICE} on your left forearm. When prompted, step into view and hold "
                       "your arm straight down once the wireframe appears.", flush=True)
 
             while not stop.is_set() and time.monotonic() - start < args.duration:
@@ -273,12 +275,12 @@ def main():
     parser.add_argument("--duration", type=float, help="run time in seconds (forearm test defaults to 45)")
     parser.add_argument("--camera", default="0", help="camera index, V4L2 device path, or video file")
     parser.add_argument("--devices", nargs="+", choices=tuple(DEVICE_LOCATIONS),
-                        default=DEFAULT_BT_DEVICES, help="wearables to connect to")
+                        default=tuple(DEVICE_LOCATIONS), help="wearables to include in the timing log")
     parser.add_argument("--no-ble", action="store_true", help="run only the camera and pose model")
     parser.add_argument("--imu-wait-ms", type=float, default=DEFAULT_IMU_WAIT_MS,
                         help="maximum IMU wait per pose in milliseconds (0 takes an immediate snapshot)")
     parser.add_argument("--forearm-test", action="store_true",
-                        help="compare left arm sweep reversals using a live camera and IMU-1")
+                        help=f"compare left arm sweep reversals using a live camera and {FOREARM_DEVICE}")
     parser.add_argument("--no-record-video", action="store_true",
                         help="skip the annotated MP4 during the forearm test")
     parser.add_argument("--forearm-start-delay-s", type=float, default=FOREARM_START_DELAY_S,
@@ -291,7 +293,7 @@ def main():
         args.duration = 45 if args.forearm_test else 7200
     if args.forearm_test and (args.no_ble or FOREARM_DEVICE not in args.devices
                               or not (args.camera.isdecimal() or is_live_camera(args.camera))):
-        parser.error("--forearm-test requires a live camera and climbtrics-imu-1")
+        parser.error(f"--forearm-test requires a live camera and {FOREARM_DEVICE}")
     if not math.isfinite(args.duration) or args.duration <= 0:
         parser.error("--duration must be a finite positive number")
     if not math.isfinite(args.imu_wait_ms) or args.imu_wait_ms < 0:

@@ -1,7 +1,7 @@
 """Local browser replay dashboard. Run: python rpi5/dashboard.py
 
 Use --host 0.0.0.0 to allow devices on the Pi's local network to connect.
-No GPIO, camera, Bluetooth, Tk display, or cloud service is started.
+The dashboard can start and stop live capture and connect Bluetooth audio devices.
 """
 
 import argparse
@@ -9,11 +9,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import threading
 import subprocess
 import shutil
 import re
+import signal
+import sys
+import tempfile
 import time
 
 from dashboard_review import build_report
@@ -21,6 +25,8 @@ from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 from dashboard_data import Recording, clean
+from bluetooth_audio import BluetoothAudio
+from bluetooth_control import bluetooth_command
 from replay_reprocess import reprocess_recording
 
 ROOT = Path(__file__).resolve().parent
@@ -43,6 +49,82 @@ class Dashboard:
         self.cache_key, self.cache = None, None
         self.jobs, self.job_lock = {}, threading.Lock()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Reprocess")
+        self.bluetooth_audio = BluetoothAudio()
+        self.capture_lock = threading.Lock()
+        self.capture_process = None
+        self.capture_stderr = None
+        self.capture_stopping = False
+        self.capture_error = None
+
+    def _capture_status(self):
+        if self.capture_process is not None:
+            exit_code = self.capture_process.poll()
+            if exit_code is not None:
+                stderr = self.capture_stderr
+                self.capture_stderr = None
+                details = ""
+                if stderr is not None:
+                    with stderr:
+                        size = stderr.seek(0, os.SEEK_END)
+                        stderr.seek(max(0, size - 8192))
+                        details = stderr.read().decode(errors="replace").strip()
+                if exit_code != 0 and not (self.capture_stopping and exit_code == -signal.SIGTERM):
+                    if details:
+                        print(details, file=sys.stderr, flush=True)
+                        last_line = details.splitlines()[-1]
+                        self.capture_error = last_line.removeprefix("pose_runtime.CameraError: ")[:300]
+                    else:
+                        self.capture_error = f"Capture exited with code {exit_code}. Check the dashboard terminal."
+                self.capture_process = None
+                self.capture_stopping = False
+        live = bluetooth_command("capture-status").get("state")
+        if live:
+            return {"state": live}
+        if self.capture_process is not None:
+            return {"state": "stopping" if self.capture_stopping else "starting"}
+        return {"state": "stopped", "error": self.capture_error}
+
+    def capture(self, action=None):
+        with self.capture_lock:
+            status = self._capture_status()
+            if action == "start" and status["state"] == "stopped":
+                self.capture_error = None
+                command = [sys.executable, "-u", str(ROOT / "main.py"),
+                           "--recordings", str(self.recordings), "--videos", str(self.videos)]
+                if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+                    command.append("--headless")
+                stderr = tempfile.TemporaryFile()
+                try:
+                    self.capture_process = subprocess.Popen(
+                        command, cwd=ROOT.parent, start_new_session=True, stderr=stderr)
+                except BaseException:
+                    stderr.close()
+                    raise
+                self.capture_stderr = stderr
+                return {"state": "starting"}
+            if action == "stop" and status["state"] in ("running", "starting"):
+                if self.capture_process is not None:
+                    self.capture_stopping = True
+                reply = bluetooth_command("capture-stop")
+                if reply.get("state") == "stopping":
+                    return reply
+                if self.capture_process is not None:
+                    self.capture_process.terminate()
+                    return {"state": "stopping"}
+                return self._capture_status()
+            return status
+
+    def close_capture(self):
+        with self.capture_lock:
+            process = self.capture_process
+            if process is None:
+                return
+            if process.poll() is None and not self.capture_stopping:
+                self.capture_stopping = True
+                process.terminate()
+        process.wait()
+        with self.capture_lock:
+            self._capture_status()
 
     @staticmethod
     def files(root, pattern):
@@ -76,7 +158,8 @@ class Dashboard:
                 for name, path in sorted(self.files(root, pattern).items(),
                                          key=lambda item: item[1].stat().st_mtime, reverse=True)]
 
-    def reprocess(self, session, width, height, video="", sensor="", recorded=False):
+    def reprocess(self, session, width, height, video="", sensor="", recorded=False,
+                  video_start_csv_s=None, *, background=False):
         _, paired = self.paths(session, sensor)
         video_path = self.files(self.videos, "*.mp4").get(video) if video else None
         if video and video_path is None:
@@ -84,14 +167,9 @@ class Dashboard:
         path, _ = self.paths(session)
         if not (isinstance(width, int) and isinstance(height, int) and 1 <= width <= 8192 and 1 <= height <= 8192):
             raise ValueError("Camera dimensions must be integers between 1 and 8192")
-        with self.job_lock:
-            if any(job["status"] in ("pending", "running") for job in self.jobs.values()):
-                raise ValueError("A reprocessing job is already running")
-            job_id = uuid4().hex
-            self.jobs[job_id] = {"id": job_id, "status": "pending", "source": session}
         def work():
             with self.job_lock:
-                self.jobs[job_id]["status"] = "running"
+                self.jobs[job_id].update(status="running", stage="Building session report…")
             try:
                 directory = self.recordings / "reprocessed"
                 directory.mkdir(exist_ok=True)
@@ -115,7 +193,10 @@ class Dashboard:
                         raise ValueError("Video preparation failed: " + result.stderr[-500:])
                 report["video"] = prepared.relative_to(self.videos).as_posix() if prepared else None
                 report["source_video"] = video or None
-                report["alignment"] = "Video starts at CSV time zero; adjust video offset for historical recordings."
+                report["alignment"] = ("Video start is aligned to the recorded CSV clock."
+                                       if video_start_csv_s is not None else "Video starts at CSV time zero.")
+                if prepared and video_start_csv_s is not None:
+                    report["video_start_csv_s"] = video_start_csv_s
                 report["source"] = session
                 write_json_atomic(destination.with_suffix(".review.json"), report)
                 if recorded:
@@ -125,10 +206,23 @@ class Dashboard:
             except Exception as exc:
                 with self.job_lock:
                     self.jobs[job_id].update(status="error", error=str(exc))
-        self.executor.submit(work)
+        with self.job_lock:
+            if recorded:
+                for job in self.jobs.values():
+                    if job["source"] == session and job["recorded"]:
+                        return dict(job)
+            if any(job["status"] in ("pending", "running") for job in self.jobs.values()):
+                if background:
+                    return {"status": "waiting"}
+                if not recorded:
+                    raise ValueError("A reprocessing job is already running")
+            job_id = uuid4().hex
+            self.jobs[job_id] = {"id": job_id, "status": "pending", "source": session,
+                                 "recorded": recorded}
+            self.executor.submit(work)
         return {"id": job_id, "status": "pending", "source": session}
 
-    def auto_status(self, session):
+    def auto_status(self, session, *, background=False):
         path, _ = self.paths(session)
         if path.with_suffix(".review.json").exists():
             return {"status": "complete", "session": session}
@@ -139,9 +233,9 @@ class Dashboard:
             return {"status": "complete", **result}
         with self.job_lock:
             for job in self.jobs.values():
-                if job.get("source") == session:
+                if job["source"] == session and job["recorded"]:
                     return dict(job)
-            if any(job["status"] in ("pending", "running") for job in self.jobs.values()):
+            if background and any(job["status"] in ("pending", "running") for job in self.jobs.values()):
                 return {"status": "waiting"}
         if path.with_suffix(".active").exists() or time.time() - path.stat().st_mtime < 15:
             return {"status": "recording"}
@@ -159,13 +253,14 @@ class Dashboard:
                     except ValueError: pass
                 if len(matches) == 1: pairing["video"] = matches[0]
             except ValueError: pass
-        return self.reprocess(session, 640, 480, pairing.get("video", ""), recorded=True)
+        return self.reprocess(session, 640, 480, pairing.get("video", ""), recorded=True,
+                              video_start_csv_s=pairing.get("video_start_csv_s"), background=background)
 
     def watch(self, stop):
         while not stop.is_set():
             for name in self.files(self.recordings, "wireframe*.csv"):
                 if name.startswith("reprocessed/"): continue
-                try: self.auto_status(name)
+                try: self.auto_status(name, background=True)
                 except (ValueError, OSError): pass
             stop.wait(5)
 
@@ -184,6 +279,10 @@ def handler_for(app):
             request = urlparse(self.path)
             query = {k: values[0] for k, values in parse_qs(request.query).items()}
             try:
+                if request.path == "/api/capture":
+                    return self.json(app.capture())
+                if request.path == "/api/bluetooth":
+                    return self.json(app.bluetooth_audio.request())
                 if request.path == "/api/sessions":
                     return self.json(app.listing(app.recordings, "wireframe*.csv"))
                 if request.path == "/api/prepare":
@@ -263,20 +362,35 @@ def handler_for(app):
                 self.send_header("Content-Type", content_type + "; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers(); self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 self.json({"error": str(exc)}, 400)
 
         def do_POST(self):
-            if urlparse(self.path).path != "/api/reprocess":
+            path = urlparse(self.path).path
+            if path not in ("/api/reprocess", "/api/bluetooth", "/api/capture"):
                 return self.json({"error": "Not found"}, 404)
             origin = self.headers.get("Origin")
             if origin and urlparse(origin).netloc != self.headers.get("Host"):
                 return self.json({"error": "Cross-origin writes are not permitted"}, 403)
+            if path in ("/api/bluetooth", "/api/capture") and self.headers.get_content_type() != "application/json":
+                return self.json({"error": "Expected application/json"}, 415)
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= 4096:
                     raise ValueError("Invalid request size")
                 data = json.loads(self.rfile.read(length))
+                if path == "/api/capture":
+                    action = data.get("action")
+                    if action not in ("start", "stop"):
+                        raise ValueError("Invalid capture action")
+                    return self.json(app.capture(action), 202)
+                if path == "/api/bluetooth":
+                    action = data.get("action")
+                    if action not in ("scan", "connect", "disconnect"):
+                        raise ValueError("Invalid Bluetooth audio action")
+                    return self.json(app.bluetooth_audio.request(action, data.get("address", "")))
                 return self.json(app.reprocess(data.get("id"), data.get("width", 640), data.get("height", 480), data.get("video", ""), data.get("sensor", "")), 202)
             except (ValueError, OSError, KeyError, TypeError, AttributeError) as exc:
                 return self.json({"error": str(exc)}, 400)
@@ -303,6 +417,7 @@ def main():
         pass
     finally:
         server.server_close()
+        app.close_capture()
         stop.set(); watcher.join()
         app.executor.shutdown(wait=True)
 

@@ -94,6 +94,15 @@ class HeldPoseTest(unittest.TestCase):
         reopened.restart()
         self.assertFalse(any(g.saved for g in reopened.limbs.values()))
 
+    def test_reassigned_imu_requires_new_calibration(self):
+        self.sequence("left_forearm")
+        data = json.loads(self.path.read_text())
+        self.assertEqual(data["imu_devices"]["left_forearm"], 1)
+        data["imu_devices"]["left_forearm"] = 4
+        self.path.write_text(json.dumps(data))
+        reopened = HeldPoseAlignment(path=self.path)
+        self.assertFalse(reopened.limbs["left_forearm"].saved)
+
     def test_wrong_pose_cached_frames_and_unmatched_imu(self):
         self.hold("left_forearm", 1)
         self.hold("left_forearm", 0, cached=True)
@@ -132,6 +141,24 @@ class HeldPoseTest(unittest.TestCase):
         update(10.61, 3, correct, 10.40)
         self.assertEqual(guide.status, "Waiting for a new IMU batch")
         self.assertEqual(guide.hold, [])
+
+    def test_duplicate_packet_without_capture_time_waits_for_new_sample(self):
+        name = "left_forearm"
+        guide = self.guide.limbs[name]
+        xyz, q = self.pose(name, 0)
+        guide.last_device_time = 1
+        self.assertIsNone(guide.last_sample_capture)
+        for capture in (10., 10.05):
+            sample = dict(clock_ready=True, host_aligned_time=capture,
+                          quaternion=q, device_timestamp_us=1)
+            self.guide.update(capture, capture, self.landmarks, xyz, {name: [sample]}, set())
+            self.assertEqual(guide.status, "Waiting for a new IMU batch")
+            self.assertEqual(guide.hold, [])
+        sample = dict(clock_ready=True, host_aligned_time=10.1,
+                      quaternion=q, device_timestamp_us=2)
+        self.guide.update(10.1, 10.1, self.landmarks, xyz, {name: [sample]}, set())
+        self.assertEqual(guide.last_sample_capture, 10.1)
+        self.assertEqual(len(guide.hold), 1)
 
     def test_straight_down_uses_projected_pose_for_both_limbs(self):
         for name in ("left_forearm", "left_calf"):
@@ -378,6 +405,43 @@ class HeldPoseTest(unittest.TestCase):
         for name in self.guide.limbs:
             self.sequence(name)
             self.assertTrue(self.guide.limbs[name].saved)
+
+
+class QuaternionSweepFitTests(unittest.TestCase):
+    def observations(self):
+        base=np.array([[1.,0.,0.],[0.,0.,-1.],[0.,1.,0.]])
+        a=np.radians(30.)
+        mapping=base@np.array([[np.cos(a),-np.sin(a),0.],[np.sin(a),np.cos(a),0.],[0.,0.,1.]])
+        observations=[]
+        from held_pose_alignment import rotation,unit
+        for stage,phi in [('overhead',0.),('forward',40.)]:
+            for theta in np.linspace(-150,150,80):
+                t=np.radians(theta)/2.;p=np.radians(phi)
+                q=np.array([np.cos(t),-np.sin(p)*np.sin(t),np.cos(p)*np.sin(t),0.])
+                camera=unit((mapping@rotation(q)@np.array([0.,0.,-1.]))[:2])
+                observations.append(dict(stage=stage,time=len(observations)*.04,
+                                         quaternion=q.tolist(),camera_direction=camera.tolist()))
+        return observations
+
+    def test_multi_pose_fit_recovers_heading_without_flattening_depth(self):
+        from held_pose_alignment import fit_sweep_orientation
+        down=(np.array([1.,0.,0.,0.]),np.array([0.,1.,0.]))
+        fit=fit_sweep_orientation(down,self.observations())
+        self.assertAlmostEqual(fit['sweep_heading_deg'],30.,places=2)
+        self.assertLess(fit['sweep_validation_p90_deg'],.01)
+        np.testing.assert_allclose(fit['axis_sensor'],[0.,0.,-1.])
+        self.assertAlmostEqual(np.linalg.det(fit['reference_to_camera']),1.)
+
+    def test_single_stage_and_inconsistent_pairs_cannot_be_accepted(self):
+        from held_pose_alignment import fit_sweep_orientation
+        down=(np.array([1.,0.,0.,0.]),np.array([0.,1.,0.]))
+        with self.assertRaises(ValueError):fit_sweep_orientation(down,self.observations()[:80])
+        observations=self.observations()
+        rng=np.random.default_rng(12)
+        for o in observations:
+            angle=rng.uniform(-np.pi,np.pi)
+            o['camera_direction']=[np.cos(angle),np.sin(angle)]
+        with self.assertRaises(ValueError):fit_sweep_orientation(down,observations)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,144 @@
+[PanTilt] Pan PWM disabled: verify positional servo before re-enabling
+Loading /home/memryx/Climbtrics/rpi5/mx_models/pose_landmark_full.dfp
+MXA pose backend running
+Loading detector /home/memryx/Climbtrics/rpi5/mx_models/pose_detection.dfp
+MXA detector running
+Detector backend: MX
+[wireframe] Logging to /home/memryx/Climbtrics/rpi5/assist-video/csv/wireframe_20261212_023259_106302.csv
+[BLE] Connecting climbtrics-imu-5 @ 1C:DB:D4:EA:E5:D6
+qt.qpa.plugin: Could not find the Qt platform plugin "wayland" in "/home/memryx/mx/lib/python3.12/site-packages/cv2/qt/plugins"
+Detector outputs: [(1, 28, 28, 2), (1, 28, 28, 24), (1, 14, 14, 2), (1, 14, 14, 24), (1, 7, 7, 6), (1, 7, 7, 72)]
+[video] Recording to /home/memryx/Climbtrics/rpi5/assist-video/videos/climb_20261212_023259_533190.mp4
+Model outputs: [(1, 195), (1, 1), (1, 256, 256, 1), (1, 64, 64, 39), (1, 117)]
+[climbtrics-imu-5] Clock sync ready (6/6 reads, best RTT 53.0 ms, offset uncertainty +/-26.0 ms).
+[climbtrics-imu-5] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-5/waist] BLE connected to 1C:DB:D4:EA:E5:D6 (CLMB notify protocol)
+[BLE] climbtrics-imu-5 subscribed; connecting remaining devices
+[climbtrics-imu-5] First notification: 164 bytes; prefix=43 4c 4d 42 02 02 9c 00 e1 75 8a 8a 01 00 00 00 a4 16 00 00 05 00 64 00
+[climbtrics-imu-5] First decoded batch: kind=2, samples=5, rate=100Hz
+[BLE] Connecting climbtrics-imu-1 @ 1C:DB:D4:EA:E5:D2
+[PanTilt] Pan correction timed out; hold until centered, reverse direction, or pan-rearm
+[climbtrics-imu-1] Clock sync ready (5/6 reads, best RTT 63.8 ms, offset uncertainty +/-30.4 ms).
+[climbtrics-imu-1] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-1/left_forearm] BLE connected to 1C:DB:D4:EA:E5:D2 (CLMB notify protocol)
+[BLE] climbtrics-imu-1 subscribed; connecting remaining devices
+[BLE] Connecting climbtrics-imu-4 @ 1C:DB:D4:EC:FC:16
+[climbtrics-imu-4] Clock sync ready (5/6 reads, best RTT 82.2 ms, offset uncertainty +/-30.0 ms).
+[climbtrics-imu-4] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-4] First notification: 164 bytes; prefix=43 4c 4d 42 02 02 9c 00 50 30 e8 8a 01 00 00 00 3e 17 00 00 05 00 64 00
+[climbtrics-imu-4] First decoded batch: kind=2, samples=5, rate=100Hz
+[climbtrics-imu-4/right_calf] BLE connected to 1C:DB:D4:EC:FC:16 (CLMB notify protocol)
+[BLE] climbtrics-imu-4 subscribed; connecting remaining devices
+[BLE] Connecting climbtrics-imu-2 @ 1C:DB:D4:ED:07:5A
+[climbtrics-imu-2] Clock sync ready (5/6 reads, best RTT 7.8 ms, offset uncertainty +/-2.6 ms).
+[climbtrics-imu-2] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-2] First notification: 34 bytes; prefix=43 4c 4d 42 02 01 1a 00 56 9c 0c 8b 01 00 00 00 cc 0b 00 00 05 00 32 00
+[climbtrics-imu-2] First decoded batch: kind=1, samples=5, rate=50Hz
+[climbtrics-imu-2/right_forearm] BLE connected to 1C:DB:D4:ED:07:5A (CLMB notify protocol)
+[BLE] climbtrics-imu-2 subscribed; connecting remaining devices
+[BLE] Connecting climbtrics-imu-3 @ 1C:DB:D4:EA:C6:BE
+[climbtrics-imu-3] Clock sync inconclusive (4/6 reads).
+[climbtrics-imu-3] Using packet arrival timing.
+[climbtrics-imu-3] First notification: 164 bytes; prefix=43 4c 4d 42 01 02 9c 00 7c 5b 4c 12 00 00 00 00 d6 17 00 00 05 00 64 00
+[climbtrics-imu-3] First decoded batch: kind=2, samples=5, rate=100Hz
+[climbtrics-imu-3/left_calf] BLE connected to 1C:DB:D4:EA:C6:BE (CLMB notify protocol)
+[BLE] climbtrics-imu-3 subscribed; connecting remaining devices
+[BLE] Connecting climbtrics-imu-1 @ 1C:DB:D4:EA:E5:D2
+[climbtrics-imu-1] Clock sync ready (4/6 reads, best RTT 58.2 ms, offset uncertainty +/-26.1 ms).
+[climbtrics-imu-1] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-1] First notification: 34 bytes; prefix=43 4c 4d 42 02 01 1a 00 9e cc 71 8b 01 00 00 00 fb 0b 00 00 05 00 32 00
+[climbtrics-imu-1] First decoded batch: kind=1, samples=5, rate=50Hz
+[climbtrics-imu-1/left_forearm] BLE connected to 1C:DB:D4:EA:E5:D2 (CLMB notify protocol)
+[BLE] climbtrics-imu-1 subscribed; connecting remaining devices
+[climbtrics-imu-3] Clock sync ready (6/6 reads, best RTT 56.0 ms, offset uncertainty +/-28.0 ms).
+[climbtrics-imu-3] Pi clock sent to wearable (+0.0 ppm).
+[PanTilt] Pan correction timed out; hold until centered, reverse direction, or pan-rearm
+[climbtrics-imu-3] Clock resync: newest IMU sample is 799 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-2] Clock resync: newest IMU sample is 683 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-2] Clock sync ready (4/6 reads, best RTT 150.0 ms, offset uncertainty +/-48.3 ms).
+[climbtrics-imu-3] Clock sync inconclusive (1/6 reads).
+[climbtrics-imu-3] Resuming with the previous timing estimate.
+[climbtrics-imu-2] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-1] Clock resync: newest IMU sample is 1650 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-1] Clock sync inconclusive (1/6 reads).
+[climbtrics-imu-1] Resuming with the previous timing estimate.
+[climbtrics-imu-3] Clock sync ready (3/6 reads, best RTT 48.4 ms, offset uncertainty +/-15.0 ms).
+[climbtrics-imu-3] Could not write Pi clock to wearable: 
+[climbtrics-imu-1] Clock sync inconclusive (5/6 reads).
+[climbtrics-imu-3] Clock sync inconclusive (4/6 reads).
+[climbtrics-imu-1] Clock sync ready (6/6 reads, best RTT 31.4 ms, offset uncertainty +/-14.3 ms).
+[climbtrics-imu-1] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-5] Clock sync ready (6/6 reads, best RTT 32.9 ms, offset uncertainty +/-11.9 ms).
+[climbtrics-imu-5] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-3] Clock sync ready (6/6 reads, best RTT 78.4 ms, offset uncertainty +/-18.0 ms).
+[climbtrics-imu-3] Pi clock sent to wearable (+0.0 ppm).
+[BLE] Connecting climbtrics-imu-4 @ 1C:DB:D4:EC:FC:16
+[climbtrics-imu-4] Clock sync inconclusive (4/6 reads).
+[climbtrics-imu-4] Using packet arrival timing.
+[climbtrics-imu-4] First notification: 34 bytes; prefix=43 4c 4d 42 01 01 1a 00 a1 c6 9c 00 00 00 00 00 54 00 00 00 05 00 32 00
+[climbtrics-imu-4] First decoded batch: kind=1, samples=5, rate=50Hz
+[climbtrics-imu-4/right_calf] BLE connected to 1C:DB:D4:EC:FC:16 (CLMB notify protocol)
+[BLE] climbtrics-imu-4 subscribed; connecting remaining devices
+[climbtrics-imu-4] Clock sync ready (6/6 reads, best RTT 25.4 ms, offset uncertainty +/-12.7 ms).
+[climbtrics-imu-4] Pi clock sent to wearable (+0.0 ppm).
+[BLE] Connecting climbtrics-imu-5 @ 1C:DB:D4:EA:E5:D6
+[climbtrics-imu-5] Clock sync inconclusive (4/6 reads).
+[climbtrics-imu-5] Using packet arrival timing.
+[climbtrics-imu-5/waist] BLE connected to 1C:DB:D4:EA:E5:D6 (CLMB notify protocol)
+[climbtrics-imu-5] First notification: 164 bytes; prefix=43 4c 4d 42 01 02 9c 00 85 a1 93 00 00 00 00 00 9c 00 00 00 05 00 64 00
+[climbtrics-imu-5] First decoded batch: kind=2, samples=5, rate=100Hz
+[BLE] climbtrics-imu-5 subscribed; connecting remaining devices
+[climbtrics-imu-2] Clock sync ready (6/6 reads, best RTT 18.9 ms, offset uncertainty +/-9.3 ms).
+[climbtrics-imu-2] Pi clock sent to wearable (+0.0 ppm).
+[PanTilt] Pan correction timed out; hold until centered, reverse direction, or pan-rearm
+[climbtrics-imu-5] Clock sync ready (6/6 reads, best RTT 61.7 ms, offset uncertainty +/-29.6 ms).
+[climbtrics-imu-5] Pi clock sent to wearable (+0.0 ppm).
+[PanTilt] Pan correction timed out; hold until centered, reverse direction, or pan-rearm
+[climbtrics-imu-1] Clock sync inconclusive (4/6 reads).
+[climbtrics-imu-3] Clock resync: newest IMU sample is 510 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-3] Clock sync inconclusive (5/6 reads).
+[climbtrics-imu-3] Resuming with the previous timing estimate.
+[climbtrics-imu-1] Clock sync ready (5/6 reads, best RTT 45.5 ms, offset uncertainty +/-19.3 ms).
+[climbtrics-imu-1] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-3] Clock sync ready (3/6 reads, best RTT 74.7 ms, offset uncertainty +/-37.4 ms).
+[climbtrics-imu-3] Pi clock sent to wearable (+0.0 ppm).
+[PanTilt] Pan correction timed out; hold until centered, reverse direction, or pan-rearm
+[climbtrics-imu-4] Clock sync ready (6/6 reads, best RTT 46.7 ms, offset uncertainty +/-9.6 ms).
+[climbtrics-imu-4] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-2] Clock sync ready (6/6 reads, best RTT 18.5 ms, offset uncertainty +/-9.3 ms).
+[climbtrics-imu-2] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-5] Clock sync ready (6/6 reads, best RTT 58.2 ms, offset uncertainty +/-28.7 ms).
+[climbtrics-imu-5] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-1] Clock sync inconclusive (5/6 reads).
+[climbtrics-imu-3] Clock sync ready (6/6 reads, best RTT 124.2 ms, offset uncertainty +/-22.6 ms).
+[climbtrics-imu-3] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-1] Clock sync inconclusive (6/6 reads).
+[climbtrics-imu-1] Clock sync inconclusive (6/6 reads).
+[climbtrics-imu-1] Clock sync inconclusive (6/6 reads).
+[climbtrics-imu-1] Clock sync inconclusive (5/6 reads).
+[climbtrics-imu-4] Clock sync ready (6/6 reads, best RTT 61.6 ms, offset uncertainty +/-9.8 ms).
+[climbtrics-imu-4] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-1] Clock sync ready (6/6 reads, best RTT 86.0 ms, offset uncertainty +/-38.0 ms).
+[climbtrics-imu-1] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-2] Clock sync ready (6/6 reads, best RTT 48.0 ms, offset uncertainty +/-18.7 ms).
+[climbtrics-imu-2] Pi clock sent to wearable (-175.3 ppm).
+[climbtrics-imu-5] Clock sync ready (6/6 reads, best RTT 68.7 ms, offset uncertainty +/-14.4 ms).
+[climbtrics-imu-5] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-3] Clock sync ready (6/6 reads, best RTT 52.5 ms, offset uncertainty +/-14.3 ms).
+[climbtrics-imu-3] Pi clock sent to wearable (+4.4 ppm).
+[climbtrics-imu-3] Clock resync: newest IMU sample is 763 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-4] Clock resync: newest IMU sample is 757 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-1] Clock resync: newest IMU sample is 939 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-2] Clock resync: newest IMU sample is 970 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-5] Clock resync: newest IMU sample is 966 ms old. Pausing notifications for clock reads.
+[climbtrics-imu-4] Clock sync ready (6/6 reads, best RTT 51.6 ms, offset uncertainty +/-24.8 ms).
+[climbtrics-imu-2] Clock sync ready (6/6 reads, best RTT 57.2 ms, offset uncertainty +/-26.5 ms).
+[climbtrics-imu-3] Clock sync ready (6/6 reads, best RTT 88.2 ms, offset uncertainty +/-28.5 ms).
+[climbtrics-imu-4] Pi clock sent to wearable (+0.0 ppm).
+[climbtrics-imu-2] Pi clock sent to wearable (-160.1 ppm).
+[climbtrics-imu-1] Clock sync ready (6/6 reads, best RTT 59.1 ms, offset uncertainty +/-27.9 ms).
+[climbtrics-imu-3] Pi clock sent to wearable (+7.7 ppm).
+[climbtrics-imu-5] Clock sync ready (6/6 reads, best RTT 83.0 ms, offset uncertainty +/-27.2 ms).
+[climbtrics-imu-1] Pi clock sent to wearable (-190.3 ppm).
+[climbtrics-imu-5] Pi clock sent to wearable (+0.0 ppm).
+BLE receiver stopped

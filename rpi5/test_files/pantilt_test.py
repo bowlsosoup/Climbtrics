@@ -12,18 +12,19 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pantilt import (PanTilt, PAN_CENTER_US, TILT_CENTER_US,
+from pantilt import (PanTilt, PAN_SERVO_MODEL, PAN_CENTER_US, TILT_CENTER_US,
                      PAN_MIN, PAN_MAX, TILT_MIN, TILT_MAX)
 
 HELP = """
 Commands:
-  pan +50 / pan -50       Move pan relative to its current command (us)
+  pan-neutral 1500        Set the reference pulse for pan speed (1200–1800 us)
+  pan-speed +20 0.2       Brief continuous-pan speed test, then stop
   tilt +50 / tilt -50     Move tilt relative to its current command (us)
-  pan 1200 / tilt 1560    Move to an absolute PWM pulse width (us)
-  center                  Glide to the calibrated center
+  tilt 1560              Move tilt to an absolute PWM pulse width (us)
+  center                  Stop continuous pan; glide tilt to center
   hold                    Cancel pending movement and hold
   track 0.5 0 2           Simulate camera error ex=0.5, ey=0 for 2 seconds
-  search 10               Run the search sweep for 10 seconds
+  search                  Disabled for continuous pan without angle feedback
   status                  Print commanded positions and targets
   help                    Show commands
   q                       Hold, turn off PWM, and exit
@@ -81,7 +82,22 @@ def command(controller, line):
     if name in ("q", "quit", "exit") and not args:
         controller.hold()
         return False
-    if name in ("pan", "tilt") and len(args) == 1:
+    if name=='pan-neutral' and len(args)==1:
+        controller.set_pan_neutral(_number(args[0]))
+    elif name=='pan-speed' and len(args)==2:
+        offset,seconds=_number(args[0]),_number(args[1])
+        controller.pulse_pan(offset,seconds)
+        print(f"Pan test: GPIO12/channel 0, neutral {controller.pan_neutral_us:.1f} us, "
+              f"actual command {controller.pan_us:.1f} us for {seconds:.2f} s "
+              "(0.25 s bursts with pauses)")
+        _status(controller)
+        try:
+            time.sleep(seconds+.04)
+        finally:
+            controller.hold()
+        print("Pan test finished. Pan PWM is off.")
+        _status(controller)
+    elif name in ("pan", "tilt") and len(args) == 1:
         value = _number(args[0])
         current = controller.pan_us if name == "pan" else controller.tilt_us
         target = current + value if args[0].startswith(("+", "-")) else value
@@ -127,7 +143,7 @@ def camera_tracking(*, dry_run=False, camera=0, error_tau=.04, derivative_tau=.0
         cap = LatestPoseCamera(source=camera, buffer_size=camera_buffers)
         landmarker = create_pose_landmarker()
         # Retain main.py speed/acceleration bounds; reduce filtering latency only.
-        controller = PanTilt(pwm_factory=_DryPWM if dry_run else None,
+        controller = PanTilt(pan_sign=-1, pan_pulse_tracking=True, deadband=.08, pwm_factory=_DryPWM if dry_run else None,
                              error_tau=error_tau, derivative_tau=derivative_tau,
                              target_timeout=max_pose_age)
         buffers = cap.buffer_size if cap.buffer_size is not None else "unknown/unsupported"
@@ -137,7 +153,7 @@ def camera_tracking(*, dry_run=False, camera=0, error_tau=.04, derivative_tau=.0
               "Move left/right/up/down; leave view to test hold then center after 5 seconds.\n"
               "Space: pause/resume. C: center and pause. Q or Ctrl+C: stop.\n"
               + ("DRY RUN: servo PWM is simulated." if dry_run else
-                 "Pan GPIO12 (pin 32); tilt GPIO13 (pin 33)."))
+                 "Pan GPIO12 (pin 32); tilt GPIO19 (pin 35)."))
         while True:
             frame, frame_time = cap.read()
             if frame is None:
@@ -226,13 +242,15 @@ def main():
                                error_tau=args.error_tau, derivative_tau=args.derivative_tau,
                                max_pose_age=args.max_pose_age, camera_buffers=args.camera_buffers,
                                skeleton=not args.no_skeleton)
-    print("DRY RUN: no hardware access." if args.dry_run else "Pan GPIO12 (pin 32); tilt GPIO13 (pin 33).")
-    print(f"Starts at calibrated center: pan={PAN_CENTER_US}, tilt={TILT_CENTER_US} us.\n"
+    print("DRY RUN: no hardware access." if args.dry_run else "Pan GPIO12 (pin 32); tilt GPIO19 (pin 35).")
+    print("Continuous pan: 1500 us is the initial STOP pulse, not an angle. Center stops pan and centers tilt.")
+    print(f"Pan servo: {PAN_SERVO_MODEL}. Previous positional centers (pan no longer applies): pan={PAN_CENTER_US}, tilt={TILT_CENTER_US} us.\n"
           f"Limits: pan {PAN_MIN}–{PAN_MAX}, tilt {TILT_MIN}–{TILT_MAX} us.\n"
-          "Bench speed limited to 100 us/s. Reported positions are commands, not shaft feedback.")
-    controller = PanTilt(pwm_factory=_DryPWM if args.dry_run else None,
+          "Tilt bench speed limited to 100 us/s. Pan reports a speed pulse, not an angle.")
+    controller = PanTilt(pan_sign=-1, pwm_factory=_DryPWM if args.dry_run else None,
                          pan_speed=100., tilt_speed=100.,
                          pan_acceleration=200., tilt_acceleration=200.)
+    print("Pan-speed accepts +/-200 us and up to 0.5 seconds.")
     print(HELP)
     try:
         while True:

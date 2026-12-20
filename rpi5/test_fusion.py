@@ -18,6 +18,22 @@ with patch.object(sys, "path", [str(Path(__file__).resolve().parent), *sys.path]
 
 
 class LiveFusionTest(unittest.TestCase):
+    def test_disabled_holds_use_camera_without_prompt_or_capture(self):
+        import fusion
+        guide = self.fusion.guide
+        guide.capture_holds = False
+        guide.restart()
+        self.fusion.shared_hold_time = 10.
+        with patch.object(fusion, "_default_engine", self.fusion), patch.object(guide, "draw") as draw:
+            fusion.update_fusion_calibration(self.landmarks, None, {}, 11., 11., self.points)
+            frame = object()
+            self.assertIs(fusion.draw_fusion_calibration(frame, 11.), frame)
+            draw.assert_not_called()
+            for status in fusion.fusion_calibration_status().values():
+                self.assertFalse(status["ready"])
+                self.assertTrue(status["camera_fallback"])
+            self.assertTrue(all(not limb.hold for limb in guide.limbs.values()))
+
     def test_clock_reset_requests_common_standing_calibration(self):
         import fusion
         with patch.object(fusion, "_default_engine", self.fusion):
@@ -185,11 +201,11 @@ class LiveFusionTest(unittest.TestCase):
         self.assertEqual(run(10.36, samples)[15], (230,140))
         self.assertTrue(self.fusion.last_metadata[15]['imu_gap_prediction'])
         self.assertEqual(run(10.59, samples)[15], (230,140))
-        self.assertEqual(run(10.61, samples)[15], (230,140))
-        self.assertEqual(self.fusion.last_metadata[15]['source'], 'held_pose')
-        self.assertIn('last accepted pose', self.fusion.last_metadata[15]['decision'])
-        self.assertEqual(run(11.2, {}, reliable=())[15], (230,140))
-        self.assertIn('last accepted pose', self.fusion.last_metadata[15]['decision'])
+        self.assertEqual(run(10.61, samples)[15], self.points[15])
+        self.assertEqual(self.fusion.last_metadata[15]['source'], 'uncertain')
+        self.assertIn('expired', self.fusion.last_metadata[15]['decision'])
+        self.assertEqual(run(11.2, {}, reliable=())[15], self.points[15])
+        self.assertIn('elbow anchor', self.fusion.last_metadata[15]['decision'])
 
     def test_occluded_imu_preserves_vertical_and_constrains_horizontal(self):
         raw=list(self.points);raw[15]=(220,170)
@@ -242,6 +258,16 @@ class LiveFusionTest(unittest.TestCase):
         self.assertEqual(output[15],(230,140))
         self.assertEqual(self.fusion.last_metadata[15]['source'],'imu')
 
+    def test_live_guide_cannot_capture_independent_down_reference(self):
+        import fusion
+        with patch.object(fusion,'_default_engine',self.fusion), patch.object(self.fusion.guide,'update') as update:
+            self.fusion.shared_hold_time=None
+            fusion.update_fusion_calibration(self.landmarks,None,{},10.,10.,self.points)
+            update.assert_not_called()
+            self.fusion.shared_hold_time=9.
+            fusion.update_fusion_calibration(self.landmarks,None,{},10.,10.,self.points)
+            update.assert_called_once()
+
     def standing_hold(self):
         points=np.array(self.points,dtype=float)
         points[13],points[15]=[200,140],[200,180]
@@ -250,7 +276,9 @@ class LiveFusionTest(unittest.TestCase):
         packets=[{'clock_ready':True,'host_aligned_time':10.+n*.01,
                   'quaternion':(1.,0.,0.,0.)} for n in range(11)]
         return dict(pose_time=10.1,started=8.,points=points,landmarks=self.landmarks,
-                    imu_samples={'left_forearm':packets,'right_forearm':packets})
+                    imu_samples={'left_forearm':packets,'right_forearm':packets},
+                    pairs={name:(np.array([1.,0.,0.,0.]),np.array([0.,1.,0.]))
+                           for name in ('left_forearm','right_forearm')})
 
     def test_shared_down_hold_validates_fit_and_seeds_failed_limb(self):
         self.fusion.verified_fits.clear()
@@ -292,7 +320,7 @@ class LiveFusionTest(unittest.TestCase):
         self.assertIn('unverified',self.fusion.last_metadata[15]['decision'])
 
     def test_missing_shared_rotation_data_does_not_verify_saved_fit(self):
-        self.fusion.verified_fits.clear();hold=self.standing_hold();hold['imu_samples']={}
+        self.fusion.verified_fits.clear();hold=self.standing_hold();hold['imu_samples']={};hold['pairs']={}
         self.fusion.accept_standing_hold(hold)
         self.assertFalse(self.fusion.alignment_ready('left_forearm'))
         self.assertIn('unavailable',self.fusion.calibration_status()['left_forearm']['status'])
@@ -330,12 +358,12 @@ class LiveFusionTest(unittest.TestCase):
         run(20.13,self.axis_packets([0,10,20,30]))
         self.assertEqual(self.fusion.last_metadata[15]['imu_last_accepted_axis_mode'],'moving')
         run(20.30,[])
-        self.assertEqual(self.fusion.last_metadata[15]['source'],'held_pose')
+        self.assertEqual(self.fusion.last_metadata[15]['source'],'imu')
         self.assertEqual(self.fusion.last_metadata[15]['imu_prediction_horizon_s'],.2)
         self.assertTrue(self.fusion.last_metadata[15]['imu_orientation_uncertain'])
         run(20.33,[])
-        self.assertEqual(self.fusion.last_metadata[15]['source'],'held_pose')
-        self.assertIn('last accepted pose',self.fusion.last_metadata[15]['decision'])
+        self.assertEqual(self.fusion.last_metadata[15]['source'],'uncertain')
+        self.assertIn('expired',self.fusion.last_metadata[15]['decision'])
 
     def test_short_fresh_batch_refreshes_only_consistent_history(self):
         self.landmarks[15].visibility=.1
@@ -352,19 +380,17 @@ class LiveFusionTest(unittest.TestCase):
         self.assertEqual(self.fusion.last_metadata[15]['source'],'imu')
         moved=list(self.points);self.points=moved;self.points[13]=(190,130)
         held=run(12.,[])
-        self.assertEqual(held[13],refreshed[13])
-        self.assertEqual(held[15],refreshed[15])
-        self.assertEqual(self.fusion.last_metadata[15]['source'],'held_pose')
-        self.assertGreater(self.fusion.last_metadata[15]['imu_orientation_age_s'],1.)
+        self.assertEqual(held[13],self.points[13])
+        self.assertEqual(held[15],self.points[15])
+        self.assertEqual(self.fusion.last_metadata[15]['source'],'uncertain')
         # A large isolated direction change cannot refresh a short-batch hold.
         run(12.12,packets([12.02,12.06,12.10]))
         run(12.34,packets([12.24,12.25,12.26,12.27,12.28],90.))
-        self.assertEqual(self.fusion.last_metadata[15]['source'],'held_pose')
+        self.assertEqual(self.fusion.last_metadata[15]['source'],'imu')
         self.assertNotIn('short_batch_accepted',self.fusion.last_metadata[15]['axis_stability'])
         self.landmarks[15].visibility=.99
         self.landmarks[13].visibility=.99
         self.assertEqual(run(12.4,[]),self.points)
-        self.assertNotIn('left_forearm',self.fusion.arm_pose)
 
     def test_unstable_axis_cannot_start_an_occluded_override(self):
         self.landmarks[15].visibility=.1
@@ -375,14 +401,15 @@ class LiveFusionTest(unittest.TestCase):
         self.assertNotEqual(self.fusion.last_metadata[15]['source'],'imu')
         self.assertEqual(self.fusion.last_metadata[15]['axis_stability']['mode'],'unstable')
 
-    def test_persistent_visible_disagreement_blocks_later_overrides(self):
+    def test_persistent_visible_disagreement_does_not_block_alignment(self):
         raw=np.array(self.points,dtype=float)
         evidence=dict(direction=np.array([1.,0.,0.]))
         for i in range(10):
             self.fusion._check_visible_axis('left_forearm',raw,13,15,evidence,20+i*.1,set())
-        self.assertIn('left_forearm',self.fusion.drift_blocked)
-        self.assertFalse(self.fusion.alignment_ready('left_forearm'))
-        self.assertIn('press C',self.fusion.calibration_status()['left_forearm']['status'])
+        self.assertTrue(self.fusion.alignment_ready('left_forearm'))
+        self.assertTrue(self.fusion.calibration_status()['left_forearm']['ready'])
+        self.assertGreater(self.fusion.last_metadata[15]['axis_camera_error_deg'],45)
+        self.assertNotIn('drift_suspected',self.fusion.last_metadata[15])
 
     def test_large_depth_or_projected_disagreement_keeps_cv(self):
         self.points[15] = (230, 140)
@@ -407,7 +434,8 @@ class LiveFusionTest(unittest.TestCase):
         self.assertEqual(set(wait.call_args.args[0]), {"left_forearm"})
 
     def test_imu_wait_picks_later_arrival_and_leaves_out_stale_sample(self):
-        name, limb = "climbtrics-imu-1", "left_forearm"
+        limb = "left_forearm"
+        name = sensors.DEVICE_BY_LIMB[limb]
         history = deque([{"clock_ready": True, "host_aligned_time": 0.94}])
         with (patch.dict(sensors.imu_history, {name: history}),
               patch.dict(sensors.stats, {name: {"connected": True}}),

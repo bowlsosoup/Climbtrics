@@ -32,11 +32,11 @@ if BACKEND != "mx":
     MODEL_PATH = str(RPI5 / "mx_models" / "pose_landmarker_lite.task")
     # MODEL_PATH = "pose_landmarker_lite.task"
 
-def create_pose_landmarker():
+def create_pose_landmarker(*, num_poses=1):
     options = mp.tasks.vision.PoseLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=mp.tasks.vision.RunningMode.VIDEO,
-        num_poses=1,
+        num_poses=num_poses,
         min_pose_detection_confidence=0.5,
         min_pose_presence_confidence=0.5,
         min_tracking_confidence=0.5,
@@ -53,8 +53,13 @@ def landmarks_to_points(landmarks, width, height):
     return [(int(lm.x * width), int(lm.y * height)) for lm in landmarks]
 
 
+# 1.0 is hip height; 1.35 aims another 35% of torso height below the hips.
+TRACKING_TORSO_FRACTION = 1.35
+TRACKING_SHOULDER_MARGIN = .25
+
+
 def track_point(landmarks, *, points=None, image_size=None):
-    """Normalized center of visible shoulders/hips, or None when lost."""
+    """Track below the hips so calves and feet have more space in the image."""
     visible = [
         i for i in TORSO
         if landmarks[i].visibility is None or landmarks[i].visibility > MIN_VISIBILITY
@@ -63,10 +68,32 @@ def track_point(landmarks, *, points=None, image_size=None):
         return None
     if points is not None:
         width, height = image_size
-        return (sum(points[i][0] for i in visible) / (width * len(visible)),
-                sum(points[i][1] for i in visible) / (height * len(visible)))
-    return (sum(landmarks[i].x for i in visible) / len(visible),
-            sum(landmarks[i].y for i in visible) / len(visible))
+        coordinates = {i: (points[i][0] / width, points[i][1] / height) for i in visible}
+    else:
+        coordinates = {i: (landmarks[i].x, landmarks[i].y) for i in visible}
+    weights = {i: 4.0 if i in (23, 24) else 1.0 for i in visible}
+    total = sum(weights.values())
+    x = sum(weights[i] * coordinates[i][0] for i in visible) / total
+    y = sum(weights[i] * coordinates[i][1] for i in visible) / total
+    shoulders = [coordinates[i][1] for i in (11, 12) if i in coordinates]
+    hips = [coordinates[i][1] for i in (23, 24) if i in coordinates]
+    if shoulders and hips:
+        shoulder_y = sum(shoulders) / len(shoulders)
+        hip_y = sum(hips) / len(hips)
+        if hip_y > shoulder_y:
+            y = shoulder_y + TRACKING_TORSO_FRACTION * (hip_y - shoulder_y)
+    # Keep shoulder headroom when both anchors are reliable. This caps only
+    # vertical aiming; the lower-body target and horizontal steering stay intact.
+    reliable_shoulders=all(i in coordinates and
+        float(getattr(landmarks[i],'visibility',0.) or 0.)>=.75 and
+        float(getattr(landmarks[i],'presence',1.) or 0.)>=.75 for i in (11,12))
+    if reliable_shoulders and hips:
+        shoulder_y=min(coordinates[i][1] for i in (11,12))
+        torso_height=sum(hips)/len(hips)-sum(shoulders)/len(shoulders)
+        if .08<=torso_height<=.75:
+            framing_target=.5+(shoulder_y-TRACKING_SHOULDER_MARGIN)
+            y=min(y,max(.05,min(.95,framing_target)))
+    return x, y
 
 
 class WireframeJitterCheck:

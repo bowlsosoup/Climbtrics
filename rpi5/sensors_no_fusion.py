@@ -6,15 +6,9 @@ import time
 from collections import deque
 from datetime import datetime
 
-# ================= CONFIGURATION =================
+from wearable_layout import DEVICE_LOCATIONS
 
-DEVICE_LOCATIONS = {
-    "climbtrics-imu-1": "left_forearm",
-    "climbtrics-imu-2": "right_forearm",
-    "climbtrics-imu-3": "left_calf",
-    "climbtrics-imu-4": "right_calf",
-    "climbtrics-imu-5": "waist",
-}
+# ================= CONFIGURATION =================
 
 DEVICE_NAMES = list(DEVICE_LOCATIONS)
 SENSOR_TYPES = {1: "SEMG", 2: "IMU"}

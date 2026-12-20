@@ -18,18 +18,28 @@
 #if defined(CONFIG_NIMBLE_ENABLED)
 #include <host/ble_hs.h>
 #endif
-// std::atomic<float> maxGyroDps{0.0f};
-// std::atomic<float> magFieldUt{0.0f};
-//---------------------------------------------------------TESTING DATA---------------------------------------------------------
+
+// Uncomment to stream raw magnetometer CSV (uT, no calibration) from loop()
+// for fitting MAG_BIAS_UT / MAG_CORRECTION. Disables the normal status output.
+// #define MAG_CAL_DUMP
 
 // ============================================================================
 // Configuration
 // ============================================================================
 
-// Set to climbtrics-imu-1 ... climbtrics-imu-5 before each upload. This also
-// selects the calibration set in calibration.h.
-#define DEV_NAME "climbtrics-imu-5"
-#include "calibration.h"
+// Set uniquely to climbtrics-imu-1 ... climbtrics-imu-5 before each upload.
+// This also selects the calibration set in calibration.h.
+#ifndef DEV_NAME
+#define DEV_NAME "climbtrics-imu-3"
+#endif
+
+#include "calibration.h"  // Must come after DEV_NAME.
+
+// All five wearables connect directly to the Pi. A relay build makes imu-5
+// connect to imu-3/imu-4 itself, which locks the Pi out of them. To use the
+// relay again, restore the DEV_NAME check and set RELAY_DEVICE on the Pi.
+// constexpr bool IS_RELAY = __builtin_strcmp(DEV_NAME, "climbtrics-imu-5") == 0;
+constexpr bool IS_RELAY = false;
 
 // Pins (XIAO ESP32-C3)
 #define SEMG_GPIO_PIN 4
@@ -76,7 +86,7 @@ constexpr float MAG_SIGN_FOR_IMU[3] = {1.0f, 1.0f, 1.0f};
 // Sensor registers
 // ============================================================================
 
-// MMC5983MA magnetometer (7-bit I2C address 0x30).
+// MMC5983MA magnetometer (fixed 7-bit I2C address 0x30).
 constexpr uint8_t MAG_I2C_ADDR = 0x30;
 constexpr uint8_t MAG_PRODUCT_ID_REG = 0x2F;
 constexpr uint8_t MAG_EXPECTED_ID = 0x30;
@@ -87,20 +97,24 @@ constexpr uint8_t MAG_CTRL1 = 0x0A;
 constexpr uint8_t MAG_CTRL2 = 0x0B;
 constexpr uint8_t MAG_MEAS_DONE = 1 << 0;
 constexpr uint8_t MAG_AUTO_SET_RESET = 1 << 5;
+constexpr uint8_t MAG_SW_RESET = 1 << 7;  // CTRL1
 constexpr uint8_t MAG_BW_200_HZ = 0b01;
 constexpr uint8_t MAG_CONTINUOUS_200_HZ = (1 << 3) | 0b110;
-constexpr float MAG_UT_PER_COUNT = 100.0f / 16384.0f;
+constexpr float MAG_UT_PER_COUNT = 100.0f / 16384.0f;  // 18-bit, 16384 counts/gauss
 constexpr int32_t MAG_ZERO_COUNT = 131072;
 
-// LSM6-family IMU. CTRL1_XL=0x40: 104 Hz, +/-4 g (DSO32). CTRL2_G=0x40: 104 Hz, +/-250 dps.
+// LSM6-family IMU.
 constexpr uint8_t IMU_WHO_AM_I = 0x0F;
 constexpr uint8_t IMU_CTRL1_XL = 0x10;
 constexpr uint8_t IMU_CTRL2_G = 0x11;
 constexpr uint8_t IMU_CTRL3_C = 0x12;
 constexpr uint8_t IMU_OUTX_L_G = 0x22;
-constexpr float GYRO_DPS_PER_COUNT = 0.070f;
-float accelGPerCount = 0.000122f;  // Halved at startup on +/-2 g variants.
-// constexpr float ACCEL_G_PER_COUNT = 0.000122f;
+
+constexpr uint8_t IMU_CTRL3_C_VALUE = 0x44;   // BDU + auto-increment
+constexpr uint8_t IMU_CTRL1_XL_VALUE = 0x4C;      // ±16 g on the DSO32
+constexpr uint8_t IMU_CTRL2_G_VALUE = 0x4C;   // 104 Hz, +/-2000 dps
+constexpr float GYRO_DPS_PER_COUNT = 0.070f;  // Must match IMU_CTRL2_G_VALUE.
+// Must match FS_XL in IMU_CTRL1_XL_VALUE (see the note in the review).
 constexpr float ACCEL_G_PER_COUNT = 0.000488f;
 
 // ============================================================================
@@ -123,6 +137,15 @@ struct ImuSampleBatch {
   uint32_t i;
   ImuSample samples[IMU_SAMPLE_BATCH_SAMPLE_SIZE];
 };
+
+// Nordic UART-style service.
+constexpr char BLE_SERVICE_UUID[] = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_TX_UUID[] = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_CLOCK_UUID[] = "6e400005-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_CLOCK_TIMESYNC_UUID[] = "6e400007-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_LIVE_UUID[] = "6e400006-b5a3-f393-e0a9-e50e24dcca9e";
+constexpr char BLE_RELAY_UUID[] = "6e400008-b5a3-f393-e0a9-e50e24dcca9e";
+#include "BleRelay.h"
 
 // Wire format (little-endian, no struct padding):
 // "CLMB" | version:u8 (1=wearable uptime, 2=Pi monotonic) | type:u8 | payload_bytes:u16
@@ -161,17 +184,13 @@ struct PiClock {
 // Global state
 // ============================================================================
 
-// BLE (Nordic UART-style service)
-constexpr char BLE_SERVICE_UUID[] = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
-constexpr char BLE_TX_UUID[] = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
-constexpr char BLE_CLOCK_UUID[] = "6e400005-b5a3-f393-e0a9-e50e24dcca9e";
-constexpr char BLE_CLOCK_TIMESYNC_UUID[] = "6e400007-b5a3-f393-e0a9-e50e24dcca9e";
-constexpr char BLE_LIVE_UUID[] = "6e400006-b5a3-f393-e0a9-e50e24dcca9e";
-
+// BLE
 BLEServer* bleServer = nullptr;
 BLECharacteristic* bleTx = nullptr;
 BLECharacteristic* bleLive = nullptr;
+BLECharacteristic* bleRelay = nullptr;
 std::atomic<bool> notifySubscribed{false}, indicateSubscribed{false};
+std::atomic<bool> relaySubscribed{false};
 std::atomic<bool> txSucceeded{false};
 std::atomic<bool> restartAdvertising{false};
 std::atomic<uint32_t> bleSession{0};
@@ -273,14 +292,14 @@ bool beginImu() {
         Serial.printf("[IMU] Unsupported WHO_AM_I 0x%02X at 0x%02X\n", id, addr);
         continue;
       }
-      if (!imuWriteRegister(IMU_CTRL3_C, 0x44) ||
-          !imuWriteRegister(IMU_CTRL1_XL, 0x40) ||
-          !imuWriteRegister(IMU_CTRL2_G, 0x4C)) {
+      if (!imuWriteRegister(IMU_CTRL3_C, IMU_CTRL3_C_VALUE) ||
+          !imuWriteRegister(IMU_CTRL1_XL, IMU_CTRL1_XL_VALUE) ||
+          !imuWriteRegister(IMU_CTRL2_G, IMU_CTRL2_G_VALUE)) {
         Serial.printf("[IMU] Register configuration failed at 0x%02X\n", addr);
         continue;
       }
       Wire.setClock(100000);
-      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104Hz +/-250dps\n", addr, id);
+      Serial.printf("[IMU] configured address=0x%02X ID=0x%02X, 104 Hz, +/-2000 dps\n", addr, id);
       return true;
     }
     imuAddress = 0;
@@ -290,34 +309,6 @@ bool beginImu() {
   imuAddress = 0;
   return false;
 }
-
-// Stationary check. The accepted IMUs share register addresses, but FS_XL=00
-// is +/-4 g on the DSO32 and +/-2 g on standard-range variants, where gravity
-// reads about 2 g with the DSO32 sensitivity. Detect that and halve it.
-// bool resolveAccelSensitivity() {
-//   constexpr size_t SAMPLES = 50;
-//   float sum = 0;
-//   for (size_t i = 0; i < SAMPLES; ++i) {
-//     float accel[3], gyro[3];
-//     if (!readImu(accel, gyro)) {
-//       Serial.println("[IMU] Accel check read failed");
-//       return false;
-//     }
-//     sum += sqrtf(accel[0] * accel[0] + accel[1] * accel[1] + accel[2] * accel[2]);
-//     delay(10);
-//   }
-//   float gravityG = sum / (SAMPLES * GRAVITY_M_S2);
-//   if (gravityG >= 1.8f && gravityG <= 2.2f) {
-//     ACCEL_G_PER_COUNT *= 0.5f;
-//     gravityG *= 0.5f;
-//   }
-//   if (fabsf(gravityG - 1.0f) > 0.1f) {
-//     Serial.printf("[IMU] Unexpected stationary reading %.3f g. Hold still and restart.\n", gravityG);
-//     return false;
-//   }
-//   Serial.printf("[IMU] Stationary %.3f g, sensitivity %.6f g/count\n", gravityG, ACCEL_G_PER_COUNT);
-//   return true;
-// }
 
 // ---- MMC5983MA magnetometer ----
 
@@ -343,21 +334,30 @@ bool magWriteRegister(uint8_t reg, uint8_t value) {
   return Wire.endTransmission() == 0;
 }
 
-// Returns calibrated field in the IMU frame, in uT.
-bool readMag(float magUt[3]) {
+// Reads one finished measurement. Returns the field in uT with no bias or
+// correction applied, in the magnetometer's own axes.
+bool readMagRaw(float rawUt[3]) {
   uint8_t status = 0;
   if (!magReadRegisters(MAG_STATUS_REG, &status, 1) || !(status & MAG_MEAS_DONE)) return false;
   uint8_t bytes[7];
   if (!magReadRegisters(MAG_XOUT0, bytes, sizeof(bytes))) return false;
   if (!magWriteRegister(MAG_STATUS_REG, MAG_MEAS_DONE)) return false;
-
-  float centered[3];
   for (int axis = 0; axis < 3; ++axis) {
     const int32_t counts = (int32_t(bytes[2 * axis]) << 10) |
                            (int32_t(bytes[2 * axis + 1]) << 2) |
                            ((bytes[6] >> (6 - 2 * axis)) & 0x03);
-    centered[axis] = (counts - MAG_ZERO_COUNT) * MAG_UT_PER_COUNT - MAG_BIAS_UT[axis];
+    rawUt[axis] = (counts - MAG_ZERO_COUNT) * MAG_UT_PER_COUNT;
   }
+  return true;
+}
+
+// Returns the calibrated field in the IMU frame, in uT.
+bool readMag(float magUt[3]) {
+  float raw[3];
+  if (!readMagRaw(raw)) return false;
+
+  float centered[3];
+  for (int axis = 0; axis < 3; ++axis) centered[axis] = raw[axis] - MAG_BIAS_UT[axis];
 
   for (int axis = 0; axis < 3; ++axis) {
     const float* row = MAG_CORRECTION[MAG_AXIS_FOR_IMU[axis]];
@@ -366,6 +366,14 @@ bool readMag(float magUt[3]) {
   }
   return true;
 }
+
+#ifdef MAG_CAL_DUMP
+// Prints the raw field as CSV for fitting MAG_BIAS_UT / MAG_CORRECTION.
+void magCalDump() {
+  float raw[3];
+  if (readMagRaw(raw)) Serial.printf("%.3f,%.3f,%.3f\n", raw[0], raw[1], raw[2]);
+}
+#endif
 
 bool beginMag() {
   if (!initI2C()) return false;
@@ -378,14 +386,16 @@ bool beginMag() {
       Serial.printf("[MAG] Unexpected Product_ID1 0x%02X (expected 0x%02X)\n", id, MAG_EXPECTED_ID);
     } else {
       Wire.setClock(100000);
-      if (!magWriteRegister(MAG_CTRL1, 0x80)) { /* handle error */ }
+      // Software reset puts the chip in a known state even if only the ESP32 rebooted.
+      const bool reset = magWriteRegister(MAG_CTRL1, MAG_SW_RESET);
       delay(15);
-      if (!magWriteRegister(MAG_CTRL2, 0) ||
+      if (!reset ||
+          !magWriteRegister(MAG_CTRL2, 0) ||
           !magWriteRegister(MAG_CTRL1, MAG_BW_200_HZ) ||
           !magWriteRegister(MAG_STATUS_REG, MAG_MEAS_DONE) ||
           !magWriteRegister(MAG_CTRL0, MAG_AUTO_SET_RESET) ||
           !magWriteRegister(MAG_CTRL2, MAG_CONTINUOUS_200_HZ)) {
-        Serial.println("[MAG] Continuous mode configuration failed");
+        Serial.println("[MAG] Reset or continuous mode configuration failed");
       } else {
         delay(20);
         float magUt[3];
@@ -416,6 +426,7 @@ class WearableServerCallbacks : public BLEServerCallbacks {
   void onDisconnect(BLEServer*) override {
     notifySubscribed.store(false);
     indicateSubscribed.store(false);
+    relaySubscribed.store(false);
     ++bleSession;
     portENTER_CRITICAL(&piClockLock);
     piClock = {};
@@ -428,6 +439,8 @@ class WearableServerCallbacks : public BLEServerCallbacks {
 void updateSubscription(BLECharacteristic* characteristic, uint16_t flags) {
   if (characteristic == bleLive) {
     indicateSubscribed.store((flags & 0x02) != 0);
+  } else if (characteristic == bleRelay) {
+    relaySubscribed.store((flags & 0x01) != 0);
   } else if (characteristic == bleTx) {
     notifySubscribed.store((flags & 0x01) != 0);
   }
@@ -520,6 +533,7 @@ void configureTelemetry(BLECharacteristic* characteristic) {
 
 BLECharacteristic* subscribedTx() {
   if (bleServer->getConnectedCount() == 0) return nullptr;
+  if (relaySubscribed.load()) return bleRelay;
   if (indicateSubscribed.load()) return bleLive;
   return notifySubscribed.load() ? bleTx : nullptr;
 }
@@ -577,7 +591,7 @@ bool bleWritePacket(BLECharacteristic* tx, uint32_t session, uint8_t* packet, si
     if (!txSucceeded.load()) {
       // A failed single-chunk write leaves no partial frame. Keep the link
       // for the next fresh batch. A fragmented write may need a new decoder.
-      if (chunk != length && bleSession.load() == session && subscribedTx() != tx) {
+      if (chunk != length && bleSession.load() == session && subscribedTx() == tx) {
         Serial.println("[BLE] Fragmented telemetry send failed; restarting stream");
         bleServer->disconnect(connection);
       }
@@ -638,6 +652,12 @@ bool startBle() {
   bleLive = service->createCharacteristic(BLE_LIVE_UUID, BLECharacteristic::PROPERTY_INDICATE);
   if (!bleLive) return false;
   configureTelemetry(bleLive);
+
+  if (IS_RELAY) {
+    bleRelay = service->createCharacteristic(BLE_RELAY_UUID, BLECharacteristic::PROPERTY_NOTIFY);
+    if (!bleRelay) return false;
+    configureTelemetry(bleRelay);
+  }
 
   service->start();
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
@@ -732,6 +752,8 @@ void sampleImuCode(void*) {
     ++imuReadOk;
     const int64_t timestamp = esp_timer_get_time();
 
+    // Reuse the last good field if the magnetometer has no new sample, so the
+    // gyro step is still integrated.
     float magUt[3];
     if (readMag(magUt)) {
       memcpy(lastMag, magUt, sizeof(lastMag));
@@ -741,13 +763,6 @@ void sampleImuCode(void*) {
       if (!haveMag) continue;
       memcpy(magUt, lastMag, sizeof(magUt));
     }
-
-    // float magMag = sqrtf(magUt[0]*magUt[0] + magUt[1]*magUt[1] + magUt[2]*magUt[2]);
-    // magFieldUt.store(magMag);
-    // float gmax = fmaxf(fabsf(gyroDps[0]),
-    //                fmaxf(fabsf(gyroDps[1]), fabsf(gyroDps[2])));
-    // maxGyroDps.store(gmax); 
-  //---------------------------------------------------------TESTING DATA---------------------------------------------------------
 
     // NXP uses a fixed timestep set by begin(). Inputs are deg/s, g and uT.
     filter.update(gyroDps[0] - GYRO_BIAS_DPS[0],
@@ -788,7 +803,7 @@ void sampleImuCode(void*) {
 
 // Both queues share one writer so packets cannot interleave on the byte stream.
 void writeSampleBatchQueuesCode(void*) {
-  uint8_t packet[IMU_PACKET_SIZE + SEMG_PACKET_SIZE];
+  uint8_t packet[IMU_PACKET_SIZE + SEMG_PACKET_SIZE + (IS_RELAY ? RELAY_OUTPUT_SIZE : 0)];
   SemgSampleBatch semgBatch;
   ImuSampleBatch imuBatch;
   for (;;) {
@@ -797,7 +812,11 @@ void writeSampleBatchQueuesCode(void*) {
     BLECharacteristic* tx = subscribedTx();
     const bool hasImu = xQueueReceive(imuSampleBatchQueueHandle, &imuBatch, 0) == pdTRUE;
     const bool hasSemg = xQueueReceive(semgSampleBatchQueueHandle, &semgBatch, 0) == pdTRUE;
-    if (!tx || (!hasImu && !hasSemg)) continue;
+    if (!tx) {
+      if (IS_RELAY) appendRelayedFrames(packet, 0, false);
+      continue;
+    }
+    if (!hasImu && !hasSemg && tx != bleRelay) continue;
 
     size_t offset = 0;
     if (hasImu) {
@@ -813,6 +832,9 @@ void writeSampleBatchQueuesCode(void*) {
                          semgBatch.i, SEMG_SAMPLE_BATCH_SAMPLE_SIZE, SAMPLE_SEMG_F);
       for (uint16_t value : semgBatch.samples) littleEndianAppend(packet, &offset, value, 2);
     }
+    if (IS_RELAY) offset = appendRelayedFrames(packet, offset, tx == bleRelay);
+    if (!offset) continue;
+
     // The live stream can carry both complete CLMB frames in one indication.
     // Preserve separate notifications for older receivers.
     if (tx == bleTx && hasImu && hasSemg) {
@@ -878,11 +900,21 @@ void setup() {
     error();
     return;
   }
-  // Serial.println("[IMU] Hold still for the accel sensitivity check...");
-  // if (!resolveAccelSensitivity()) {
-  //   error();
-  //   return;
-  // }
+  //temp accel
+  {
+    float sum = 0, sumRaw = 0;
+    for (int i = 0; i < 50; ++i) {
+      float a[3], g[3];
+      if (readImu(a, g)) {
+        sum += sqrtf(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
+        sumRaw += sqrtf(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]) / GRAVITY_M_S2 / ACCEL_G_PER_COUNT;
+      }
+      delay(10);
+    }
+    Serial.printf("[ACCEL] |a| = %.3f g  (raw counts ~%.0f)\n",
+                  sum / 50 / GRAVITY_M_S2, sumRaw / 50);
+  }
+
   filter.begin(SAMPLE_IMU_F);
   Serial.println("[IMU] NXP 9-axis fusion initialized");
 #endif
@@ -929,28 +961,19 @@ void setup() {
     esp_timer_stop(sampleSemgTimerHandle);
     esp_timer_stop(sampleImuTimerHandle);
     error();
+    return;
   }
-}
-
-// Temporary: prints raw field in uT (no bias, no correction) as CSV.
-void magCalDump() {
-  uint8_t status = 0, bytes[7];
-  if (!magReadRegisters(MAG_STATUS_REG, &status, 1) || !(status & MAG_MEAS_DONE)) return;
-  if (!magReadRegisters(MAG_XOUT0, bytes, sizeof(bytes))) return;
-  magWriteRegister(MAG_STATUS_REG, MAG_MEAS_DONE);
-  float v[3];
-  for (int a = 0; a < 3; ++a) {
-    int32_t c = (int32_t(bytes[2*a]) << 10) | (int32_t(bytes[2*a+1]) << 2) |
-                ((bytes[6] >> (6 - 2*a)) & 0x03);
-    v[a] = (c - MAG_ZERO_COUNT) * MAG_UT_PER_COUNT;
+  if (IS_RELAY && !startRelay()) {
+    Serial.println("[relay] Could not start downstream BLE receiver");
   }
-  Serial.printf("%.3f,%.3f,%.3f\n", v[0], v[1], v[2]);
 }
 
 void loop() {
-  // Serial.printf("max gyro: %f \n", maxGyroDps.load());
-  // Serial.printf("mag field: %.2f uT\n", magFieldUt.load());
-  //---------------------------------------------------------TESTING DATA---------------------------------------------------------
+#ifdef MAG_CAL_DUMP
+  magCalDump();
+  delay(50);
+  return;
+#endif
 
   // setup() can return early if a sensor fails; never dereference BLE pointers.
   if (!bleServer || !bleTx || !bleLive) {
@@ -990,9 +1013,6 @@ void loop() {
                   (unsigned long)imuBatchQueued.load(),
                   (unsigned long)imuBatchSent.load());
   }
-  
-  delay(100);
 
-  // magCalDump();
-  // delay(50);
+  delay(100);
 }

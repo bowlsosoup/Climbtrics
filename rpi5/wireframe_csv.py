@@ -9,6 +9,7 @@ import numpy as np
 
 from arm_acceleration import MOTION_WINDOW_S, synchronized_acceleration_packets
 from pose_layout import BODY_JOINTS
+from wearable_layout import IMU_PLACEMENTS, LEGACY_IMU_PLACEMENTS
 
 def numpy_json_value(value):
     """Convert numerical diagnostics while preserving JSON booleans and numbers."""
@@ -40,7 +41,7 @@ FOREARM_COLUMNS = (
 )
 
 
-IMU_LOG_DEVICES = {1: "left_forearm", 2: "right_forearm", 3: "left_calf", 4: "right_calf", 5: "waist"}
+IMU_LOG_DEVICES = IMU_PLACEMENTS
 EMG_LIMBS = ("left_forearm", "right_forearm", "left_calf", "right_calf")
 IMU_PACKET_FIELDS = (
     "host_aligned_time", "device_timestamp_us", "received_monotonic",
@@ -51,10 +52,18 @@ IMU_COLUMNS = (
 )
 
 
+def recorded_imu_placements(first_row):
+    """Read the physical layout from new logs, or infer the legacy assignments."""
+    layout = first_row.get("imu_placements_json")
+    if not layout:
+        return LEGACY_IMU_PLACEMENTS
+    return {int(number): limb for number, limb in json.loads(layout).items()}
+
+
 class WireframeCSV:
     def __init__(
         self, directory=Path(__file__).resolve().parent / "assist-video" / "csv", *,
-        average_window_s=None, short_average_window_s=None, output_path=None,
+        average_window_s=None, short_average_window_s=None, output_path=None, imu_devices=IMU_LOG_DEVICES,
     ):
         self.path = (
             Path(output_path) if output_path is not None
@@ -64,13 +73,15 @@ class WireframeCSV:
         self.file = self.path.open("x", newline="", encoding="utf-8")
         self.path.with_suffix(".active").touch()
         self.writer = csv.writer(self.file)
+        self.imu_devices = dict(imu_devices)
         self.writer.writerow([
             "frame_number", "window_start_frame_number", "elapsed_s",
             "frame_label", "shoulder_reference_px", "average_window_s", "short_average_window_s",
             "frame_monotonic_s", "pose_monotonic_s", "imu_stage", "imu_repetitions",
             "image_width_px", "image_height_px",
             *(f"{limb}_{kind}" for limb in EMG_LIMBS for kind in ("emg_rms", "emg_scale")),
-            *(f"imu{device}_{column}" for device in IMU_LOG_DEVICES for column in IMU_COLUMNS),
+            "imu_placements_json",
+            *(f"imu{device}_{column}" for device in self.imu_devices for column in IMU_COLUMNS),
             *(f"{joint}_{column}" for joint in BODY_JOINTS.values() for column in JOINT_COLUMNS),
             *(f"{wrist}_{column}" for wrist in FOREARM_WRISTS.values() for column in FOREARM_COLUMNS),
             *(f"{joint}_{column}" for joint in BODY_JOINTS.values() for column in ("visibility", "presence", "fused_x", "fused_y", "fusion_json")),
@@ -86,7 +97,8 @@ class WireframeCSV:
         emg_rms=None, emg_scales=None, image_size=None,
         fused_points=None, fusion_metadata=None, landmarks=None,
     ):
-        if self.start_time is None:
+        first_frame = self.start_time is None
+        if first_frame:
             self.start_time = frame.time
         row = [
             frame.number, frame.window_start_number, f"{frame.time - self.start_time:.6f}",
@@ -98,7 +110,8 @@ class WireframeCSV:
             row.extend(((emg_rms or {}).get(limb), (emg_scales or {}).get(limb)))
         imu_samples = imu_samples or {}
         reference_time = frame.time if pose_time is None else pose_time
-        for limb in IMU_LOG_DEVICES.values():
+        row.append(json.dumps(self.imu_devices, separators=(",", ":")) if first_frame else "")
+        for limb in self.imu_devices.values():
             row.extend(self._imu_columns(imu_samples.get(limb, ()), reference_time))
             row.append(json.dumps(imu_phases[limb], separators=(",", ":"))
                        if imu_phases and limb in imu_phases else "")

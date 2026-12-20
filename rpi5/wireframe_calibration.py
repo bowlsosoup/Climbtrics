@@ -5,11 +5,14 @@ import time
 
 from pose_layout import BODY_JOINTS, TORSO
 from pose_motion import calculate_angle
+from held_pose_alignment import unit, rotation, axis_statistics
 
 CALIBRATION_SECONDS = 2.0
-MAX_SAMPLE_GAP_S = 0.25
-STILLNESS_FRACTION = 0.08
-MIN_STRAIGHT_ANGLE = 155
+MAX_SAMPLE_GAP_S = 0.35
+STILLNESS_FRACTION = 0.14
+MIN_STRAIGHT_ANGLE = 145
+MAX_LIMB_SIDEWAYS_FRACTION = 0.45
+MIN_SHARED_ARM_VISIBILITY = 0.60
 CALIBRATION_DEBUG = False
 CALIBRATION_DEBUG_INTERVAL_S = 1.0
 ARMS = ((11, 13, 15), (12, 14, 16))
@@ -83,9 +86,12 @@ class StandingCalibration:
     def reset_hold(self):
         self.started = None
         self.reference = None
-        self.measurements = []
+        self.pose_samples = []
+        self.packets = {name:{} for name in ("left_forearm","right_forearm")}
+        self.accepted_hold = None
+        self.capture_status = "Waiting for shared arms-down hold"
 
-    def observe(self, points, pose_time, frame_time, width, height, arm_imu, imu_samples):
+    def observe(self, points, pose_time, frame_time, width, height, arm_imu, imu_samples, landmarks=None):
         if points is None or frame_time - pose_time > MAX_SAMPLE_GAP_S:
             self._last_reset = ("no usable camera pose" if points is None else
                                 f"pose age {frame_time - pose_time:.3f}s > {MAX_SAMPLE_GAP_S:.2f}s")
@@ -113,6 +119,10 @@ class StandingCalibration:
             if np.any(points[index] < 0) or np.any(points[index] >= (width, height)):
                 reasons.append(f"{BODY_JOINTS[index]} outside image at {points[index].round(1)}")
         reasons.extend(self._limb_failures(points, span))
+        if landmarks is not None and any(
+                min(float(getattr(landmarks[i],'visibility',0.) or 0.),
+                    float(getattr(landmarks[i],'presence',1.) or 0.))<MIN_SHARED_ARM_VISIBILITY for i in (13,14,15,16)):
+            reasons.append('Keep both elbows and wrists visible for shared arms-down capture')
         if reasons:
             self._last_reset = "; ".join(reasons)
             self._debug(f"pose rejected: {self._last_reset}")
@@ -128,27 +138,65 @@ class StandingCalibration:
             self.reset_hold()
             self.reference = joints
             self.started = pose_time
-        self.measurements.append([np.linalg.norm(points[a] - points[b]) / span for a, b in BODY_SEGMENTS.values()])
-        baseline_ready = arm_imu is None or arm_imu.observe_baseline(
-            imu_samples, pose_time, self.started, CALIBRATION_SECONDS,
-        )
-        if pose_time - self.started < CALIBRATION_SECONDS or not baseline_ready:
-            imu_status = (arm_imu.baseline_diagnostics(pose_time, imu_samples)
-                          if arm_imu is not None else "IMU not required")
-            self._debug(f"hold {pose_time - self.started:.2f}/{CALIBRATION_SECONDS:.1f}s, "
-                        f"{len(self.measurements)} poses; {imu_status}")
+        self.pose_samples.append((pose_time,points.copy()))
+        cutoff=max(self.started,pose_time-CALIBRATION_SECONDS)
+        self.pose_samples=[item for item in self.pose_samples if item[0]>=cutoff]
+        for name,packets in self.packets.items():
+            for packet in imu_samples.get(name,()):
+                stamp=packet.get('host_aligned_time')
+                q=np.asarray(packet.get('quaternion',()),float)
+                accel=np.asarray(packet.get('accel',()),float)
+                if (packet.get('clock_ready') and stamp is not None and cutoff<=stamp<=pose_time
+                        and q.shape==(4,) and np.all(np.isfinite(q)) and .8<=np.linalg.norm(q)<=1.2
+                        and accel.shape==(3,) and np.all(np.isfinite(accel))):
+                    packets[stamp]={**packet,'quaternion':tuple(unit(q)),'accel':tuple(accel)}
+            self.packets[name]={t:p for t,p in packets.items() if t>=cutoff}
+        if pose_time-self.started<CALIBRATION_SECONDS:
             return None
+        pairs={}
+        mean_points=np.mean([p for _,p in self.pose_samples],axis=0)
+        if arm_imu is not None:
+            for name,(elbow,wrist) in {'left_forearm':(13,15),'right_forearm':(14,16)}.items():
+                times=sorted(self.packets[name])
+                if (len(times)<8 or times[-1]-times[0]<.8*CALIBRATION_SECONDS or pose_time-times[-1]>.10
+                        or any(b-a>.30 for a,b in zip(times,times[1:]))):
+                    self.capture_status=f'{name}: waiting for continuous synchronized IMU across shared hold'
+                    return None
+                device_times=[self.packets[name][t].get('device_timestamp_us') for t in times]
+                if any(a is not None and b is not None and b<a for a,b in zip(device_times,device_times[1:])):
+                    self.capture_status=f'{name}: sensor clock changed during shared hold; keep still'
+                    return None
+                quats=np.asarray([self.packets[name][t]['quaternion'] for t in times])
+                # Local gravity-axis stability ignores yaw/twist about vertical.
+                axes=[rotation(q).T@np.array([0.,0.,-1.]) for q in quats]
+                if axis_statistics(axes)['spread_deg']>8.:
+                    self.capture_status=f'{name}: arms-down gravity axis unstable; keep still'
+                    return None
+                mean_q=unit(np.mean(np.where((quats@quats[0])[:,None]<0,-quats,quats),axis=0))
+                direction=unit(np.r_[mean_points[wrist]-mean_points[elbow],0.])
+                if mean_q is None or direction is None:
+                    self.capture_status=f'{name}: invalid shared reference'
+                    return None
+                pairs[name]=(mean_q,direction)
+            snapshot={name:tuple(packets[t] for t in sorted(packets)) for name,packets in self.packets.items()}
+            self.accepted_hold=dict(pose_time=pose_time,started=cutoff,points=mean_points,
+                                    imu_samples=snapshot,pairs=pairs,
+                                    camera_observations=tuple((t,p.copy()) for t,p in self.pose_samples))
+            arm_imu.accept_shared_baseline(self.accepted_hold)
+        self.capture_status='Shared arms-down capture accepted'
         self._debug("standing calibration complete; starting arm sweeps")
-        return dict(zip(BODY_SEGMENTS, np.median(self.measurements, axis=0))), float(widths[0])
+        measurements=[[np.linalg.norm(p[a]-p[b])/torso_geometry(p)[2]
+                       for a,b in BODY_SEGMENTS.values()] for _,p in self.pose_samples]
+        return dict(zip(BODY_SEGMENTS,np.median(measurements,axis=0))), float(np.linalg.norm(mean_points[11]-mean_points[12]))
 
     @staticmethod
     def _limbs_down(points, span):
         return not StandingCalibration._limb_failures(points, span)
 
     @staticmethod
-    def _limb_failures(points, span):
+    def _limb_failures(points, span, *, limbs=ARMS + LEGS):
         failures = []
-        for upper, middle, lower in ARMS + LEGS:
+        for upper, middle, lower in limbs:
             a, b, c = points[[upper, middle, lower]]
             angle = calculate_angle(a, b, c)
             name = BODY_JOINTS[middle]
@@ -158,6 +206,6 @@ class StandingCalibration:
                 failures.append(f"{name}: angle unavailable")
             elif angle < MIN_STRAIGHT_ANGLE:
                 failures.append(f"{name}: angle {angle:.1f}deg < {MIN_STRAIGHT_ANGLE}deg")
-            if abs(c[0] - a[0]) > 0.35 * span:
-                failures.append(f"{name}: sideways offset {abs(c[0] - a[0]):.1f}px > {0.35 * span:.1f}px")
+            if abs(c[0] - a[0]) > MAX_LIMB_SIDEWAYS_FRACTION * span:
+                failures.append(f"{name}: sideways offset {abs(c[0] - a[0]):.1f}px > {MAX_LIMB_SIDEWAYS_FRACTION * span:.1f}px")
         return failures

@@ -11,6 +11,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+if __package__:
+    from .wearable_layout import IMU_NUMBER_BY_LIMB, LEGACY_IMU_NUMBER_BY_LIMB
+else:
+    from wearable_layout import IMU_NUMBER_BY_LIMB, LEGACY_IMU_NUMBER_BY_LIMB
 
 CALIBRATION_PATH = Path(__file__).with_name("fusion_calibration.json")
 POSE_REFERENCE_DIR = Path(__file__).with_name("pose_reference")
@@ -42,7 +46,8 @@ MIN_DIRECTION_SEPARATION_DEG = 30
 PROFILE_WIDTH_FRACTION = 0.72
 METHOD = "guided_projected_gravity_v3"
 WORLD_METHOD = "guided_gravity_holds_v2"
-SAVED_METHODS = ("guided_holds_v1", WORLD_METHOD, METHOD)
+SWEEP_METHOD = "sweep_projected_gravity_v1"
+SAVED_METHODS = ("guided_holds_v1", WORLD_METHOD, METHOD, SWEEP_METHOD)
 POSE_REFERENCE_FILES = {
     "forearm": ("straight_down.jpg", "forearm_forward.jpg"),
     "calf": ("straight_down.jpg", "calf_back.jpg"),
@@ -116,6 +121,59 @@ def fit_holds(pairs, *, projected):
                 quaternion_order="wxyz", quaternion_direction="sensor_to_reference",
                 handedness="right", fit_error_degrees=rms,
                 method=METHOD if projected else WORLD_METHOD)
+
+
+def fit_sweep_orientation(down_pair, observations):
+    """Fit heading against image directions without pretending image depth is zero."""
+    if len(observations)<24 or any(sum(o['stage']==stage for o in observations)<12
+                                   for stage in ('overhead','forward')):
+        raise ValueError('Not enough visible quaternion pairs in both sweep stages')
+    q_down,cam_down=down_pair
+    axis=rotation(q_down).T@np.array([0.,0.,-1.])
+    camera=np.asarray([o['camera_direction'] for o in observations])
+    source=np.asarray([rotation(np.asarray(o['quaternion']))@axis for o in observations])
+    times=np.asarray([o['time'] for o in observations])
+    if times[-1]-times[0]<2.:
+        raise ValueError('Sweep quaternion coverage too short')
+    angles=np.arctan2(camera[:,1],camera[:,0])
+    bins=np.floor((angles+np.pi)/(np.pi/4)).astype(int)%8
+    if len(set(bins))<3 or np.linalg.svd(source,compute_uv=False)[-1]<.5:
+        raise ValueError('Sweep poses do not constrain horizontal heading')
+    # Keep the accepted gravity/down anchor fixed. Only heading is fitted.
+    down=unit(np.asarray(cam_down))
+    across=unit(np.array([down[1],-down[0],0.]))
+    z=-down
+    base=np.column_stack((across,np.cross(z,across),z))
+    train=np.arange(len(source))%4!=0
+    valid=~train
+    weights=np.asarray([1./sum(bins[train]==b) if sum(bins[train]==b) else 0. for b in bins])
+    def evaluate(deg):
+        a=np.radians(deg)
+        yaw=np.array([[np.cos(a),-np.sin(a),0.],[np.sin(a),np.cos(a),0.],[0.,0.,1.]])
+        mapping=base@yaw
+        projected=(source@mapping.T)[:,:2]
+        norms=np.linalg.norm(projected,axis=1)
+        dots=np.sum(projected*camera,axis=1)/np.maximum(norms,1e-8)
+        errors=np.degrees(np.arccos(np.clip(dots,-1,1)))
+        errors[norms<.15]=180.
+        cost=np.average(np.minimum(errors[train],90.)**2,weights=weights[train])
+        return float(cost),mapping,errors
+    best=min(range(-180,180,3),key=lambda a:evaluate(a)[0])
+    best=min(np.arange(best-3,best+3.01,.25),key=lambda a:evaluate(a)[0])
+    _,mapping,errors=evaluate(best)
+    med=float(np.median(errors[valid]));p90=float(np.percentile(errors[valid],90))
+    per_bin=[float(np.median(errors[bins==b])) for b in set(bins)]
+    if med>20. or p90>40. or max(per_bin)>30.:
+        raise ValueError(f'Sweep orientation inconsistent: median {med:.0f}, p90 {p90:.0f} deg')
+    # Explicit early/late verification catches a heading that changes during sweeps.
+    middle=len(errors)//2
+    if max(float(np.median(errors[:middle])),float(np.median(errors[middle:])))>20.:
+        raise ValueError('Heading changed across sweep calibration')
+    return dict(axis_sensor=axis.tolist(),reference_to_camera=mapping.tolist(),
+                quaternion_order='wxyz',quaternion_direction='sensor_to_reference',handedness='right',
+                method=SWEEP_METHOD,fit_error_degrees=float(np.sqrt(np.mean(errors**2))),
+                sweep_pairs=len(observations),sweep_validation_median_deg=med,
+                sweep_validation_p90_deg=p90,sweep_heading_deg=float(best))
 
 
 def body_axes(xyz):
@@ -216,8 +274,9 @@ class LimbGuide:
 
 
 class HeldPoseAlignment:
-    def __init__(self, limbs=ACTIVE_LIMBS, path=CALIBRATION_PATH):
-        self.path = Path(path)
+    def __init__(self, limbs=ACTIVE_LIMBS, path=CALIBRATION_PATH, *, alignments=None):
+        self.capture_holds = True
+        self.path = None if path is None else Path(path)
         self.limbs = {name: LimbGuide() for name in limbs}
         self.last_capture = None
         self.matched_samples = {}
@@ -225,11 +284,18 @@ class HeldPoseAlignment:
         self.last_observation = -math.inf
         self.camera_locked = False
         self.fit_validator = None  # Optional shared-reference check before saving.
+        if self.path is None:
+            for name, fit in (alignments or {}).items():
+                self.limbs[name].fit = fit
+                self.limbs[name].saved = True
+            return
         try:
             data = self._read()
             for name, guide in self.limbs.items():
                 fit = data.get("alignments", {}).get(name, {})
+                device = data.get("imu_devices", {}).get(name, LEGACY_IMU_NUMBER_BY_LIMB.get(name))
                 if (isinstance(fit, dict) and fit.get("method") in SAVED_METHODS
+                        and device == IMU_NUMBER_BY_LIMB.get(name)
                         and np.shape(fit.get("axis_sensor")) == (3,)
                         and np.shape(fit.get("reference_to_camera")) == (3, 3)
                         and name not in data.get("invalid_placements", [])):
@@ -244,13 +310,17 @@ class HeldPoseAlignment:
         data = json.loads(self.path.read_text())
         if (not isinstance(data, dict) or data.get("version") != 1
                 or not isinstance(data.get("alignments", {}), dict)
+                or not isinstance(data.get("imu_devices", {}), dict)
                 or not isinstance(data.get("invalid_placements", []), list)):
             raise ValueError("unsupported fusion calibration format")
         return data
 
     def _save(self, name, fit):
+        if self.path is None:
+            return  # The live capture saves named calibrations as a single profile.
         data = self._read()
         data.setdefault("alignments", {})[name] = fit
+        data.setdefault("imu_devices", {})[name] = IMU_NUMBER_BY_LIMB[name]
         if name in data.get("invalid_placements", []):
             data["invalid_placements"].remove(name)
         temporary = tempfile.NamedTemporaryFile(dir=self.path.parent, mode="w", delete=False)
@@ -313,7 +383,7 @@ class HeldPoseAlignment:
             if guide.needs_shared_hold:
                 guide.status = "IMU clock restarted; new arms-down reference required"
                 continue
-            if guide.saved or now < guide.notice_until:
+            if not self.capture_holds or guide.saved or now < guide.notice_until:
                 continue
             if fresh or not valid_age:
                 guide.pose_error_deg = None
@@ -371,7 +441,11 @@ class HeldPoseAlignment:
                 self.limbs[name] = LimbGuide(status="IMU clock restarted; new arms-down reference required", needs_shared_hold=True)
                 continue
             if stamp == guide.last_device_time:
-                if capture - guide.last_sample_capture > MAX_HOLD_GAP_S:
+                # A previously saved guide can retain its device stamp without
+                # a calibration capture time. Do not count that cached packet
+                # again or assume its age; wait for a genuinely new sample.
+                if (guide.last_sample_capture is None
+                        or capture - guide.last_sample_capture > MAX_HOLD_GAP_S):
                     guide.hold.clear()
                     guide.status = "Waiting for a new IMU batch"
                     continue
@@ -543,7 +617,7 @@ class HeldPoseAlignment:
             poses = POSES[name.split("_")[1]]
             index = len(guide.pairs)
             label = name.replace("_", " ").title()
-            if guide.saved or now < guide.notice_until:
+            if not self.capture_holds or guide.saved or now < guide.notice_until:
                 lines.append(f"{label} - {guide.status}")
             else:
                 status = guide.status

@@ -24,13 +24,15 @@ def is_live_camera(source):
 def open_pose_camera(source=0, *, buffer_size=None):
     live = is_live_camera(source)
     if live:
+        device = f"/dev/video{source}" if isinstance(source, int) else source
+        if not os.path.exists(device):
+            raise CameraError(f"Camera device {device} was not detected. Check the camera connection.")
         cap = cv2.VideoCapture(source, cv2.CAP_V4L2)
     else:
         cap = cv2.VideoCapture(source)
     if not cap.isOpened():
         cap.release()
         if live:
-            device = f"/dev/video{source}" if isinstance(source, int) else source
             raise CameraError(f"Could not open {device} with V4L2. Close other camera apps "
                               "and check the capture node with v4l2-ctl --list-devices.")
         raise CameraError(f"Could not open video {source!r}")
@@ -80,9 +82,12 @@ class LatestPoseCamera:
                 self._closed = True
                 self._changed.notify_all()
 
-    def read(self):
+    def read(self, stop_event=None):
         with self._changed:
-            self._changed.wait_for(lambda: self._latest is not None or self._closed)
+            while self._latest is None and not self._closed:
+                if stop_event is not None and stop_event.is_set():
+                    break
+                self._changed.wait(timeout=.25 if stop_event is not None else None)
             frame, self._latest = self._latest, None
             return frame if frame is not None else (None, None)
 
@@ -91,6 +96,20 @@ class LatestPoseCamera:
             self._closed = True
             self._changed.notify_all()
         self._worker.join()
+
+
+def reset_pose_detection(landmarker):
+    if POSE_BACKEND == "cpu":
+        # MediaPipe's VIDEO mode keeps tracking state inside the task.
+        replacement = create_pose_landmarker()
+        try:
+            landmarker.close()
+        except Exception:
+            replacement.close()
+            raise
+        return replacement
+    landmarker.reset_detection()
+    return landmarker
 
 
 def timed_pose(frame, landmarker, frame_time, start_time):

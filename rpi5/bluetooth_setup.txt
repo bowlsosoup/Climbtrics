@@ -1,0 +1,117 @@
+BLUETOOTH SETUP FOR 5 WEARABLES (Pi 5 + ESP32-C3)
+=================================================
+
+All five wearables (climbtrics-imu-1 ... climbtrics-imu-5) connect directly to
+the Pi through the USB Bluetooth adapter (hci0). Relay mode is off.
+
+
+1. WHAT CHANGED AND WHY
+-----------------------
+
+Pi Bluetooth settings (/etc/bluetooth/main.conf, [LE] section; outside the repo)
+  - Supervision timeout 420 ms -> 5 s. A link is dropped only after 5 s with no
+    radio contact. At 420 ms, five links on one adapter dropped constantly
+    ("Connection Timeout (0x08)" in btmon).
+  - Connection interval 30-50 ms -> fixed 30 ms. Roughly halves the worst-case
+    delay (slowest 5% of batches: ~0.4-0.5 s -> ~0.1-0.3 s at close range).
+
+rpi5/ble_link_params.sh (new)
+  - Writes the settings above into main.conf and applies them right away
+    (stops bluetooth, reloads the btusb driver, starts bluetooth).
+
+rpi5/bluetooth.py
+  - Uses the TX notify stream instead of the confirmed (indication) stream:
+    PREFER_CONFIRMED_STREAM = False. Indications allowed one packet in flight
+    per link (~10 packets/s cap) and the firmware disconnected itself when a
+    confirmation took over 500 ms.
+  - No clock resync while a link is silent. The resync used to start whenever
+    data stopped, sent GATT commands to a fading wearable and killed the link.
+  - 3 s timeout on start_notify/stop_notify (NOTIFY_CALL_TIMEOUT_S), so a dead
+    link cannot leave a session stuck forever.
+  - Watchdog: a connected session with no data for 8 s is restarted
+    (SESSION_SILENT_S).
+  - Wearables are matched by address once found by name. At range the name
+    (sent in the scan response) is often missed.
+  - Missing wearables are rescanned every 8 s (MISSING_DEVICE_RESCAN_S).
+
+rpi5/test_ble_clock.py
+  - New tests: notify stream is preferred; a stuck session is restarted and
+    found again by address; a silent link does not trigger a clock resync.
+  - Known failure: test_relay_routes_children_and_handles_child_reconnect,
+    because relay mode is off (RELAY_DEVICE = None).
+
+rpi5/sensors.py, rpi5/wearable_layout.py
+  - Five direct devices in DEFAULT_BT_DEVICES; relay topology moved to
+    wearable_layout.py and disabled (RELAY_DEVICE = None).
+
+xiao-wearable/main-timesync/main-timesync.ino
+  - IS_RELAY = false for every board. Before, a board built as
+    climbtrics-imu-5 connected to imu-3 and imu-4 itself, so the Pi could not
+    reach them. Reflash imu-5 with this version.
+
+
+2. AFTER POWER-CYCLING EVERYTHING (PI INCLUDED)
+-----------------------------------------------
+
+Nothing extra to run:
+  1. Turn on the Pi.
+  2. Turn on the five wearables, in any order.
+  3. Start main.py as usual. For a log that can be read later:
+       python main.py 2>&1 | tee ~/Climbtrics/rpi5/ble_run.log
+
+main.conf is read at boot, and the kernel starts without old per-device
+values, so the 5 s / 30 ms settings apply automatically.
+
+Run  sudo ~/Climbtrics/rpi5/ble_link_params.sh  (main.py stopped) only if:
+  - you changed the values in main.conf or in the script,
+  - you restarted the bluetooth service by hand without rebooting, or
+  - btmon shows "Supervision timeout: 420 msec" again.
+
+Check a live link while wearables connect:
+  sudo btmon | grep -E "Connection interval|Supervision"
+Expect 30.00 msec and 5000 msec.
+
+
+3. SETTING UP A NEW PI
+----------------------
+
+Option A, the script (once per Pi, main.py stopped):
+  sudo ~/Climbtrics/rpi5/ble_link_params.sh
+It should end with:
+  conn interval: 24-24 x1.25 ms
+  supervision timeout: 500 x10 ms
+
+Option B, by hand. In /etc/bluetooth/main.conf, [LE] section:
+  MinConnectionInterval=24        (x 1.25 ms = 30 ms)
+  MaxConnectionInterval=24
+  ConnectionLatency=0
+  ConnectionSupervisionTimeout=500   (x 10 ms = 5 s)
+Then reboot. Restarting only the bluetooth service is not enough if a wearable
+has already connected: the kernel keeps the old 420 ms for that device.
+Edit ConnectionSupervisionTimeout under [LE], not LinkSupervisionTimeout
+under [BR] (classic Bluetooth only).
+
+Things that may differ on a new Pi:
+  - Adapter name. main.py (BT_ADAPTER) and the script's final check assume the
+    USB adapter is hci0. With the built-in Bluetooth enabled it may be hci1:
+    set BT_ADAPTER = "hci1", or disable the built-in one with
+    dtoverlay=disable-bt in /boot/firmware/config.txt and reboot.
+  - hciconfig missing on newer Pi OS images. The script then writes the
+    settings but stops before its check. Install bluez-deprecated, or check
+    with btmon.
+  - Python: bleak 3.1.0 in the venv.
+
+
+4. TROUBLESHOOTING
+------------------
+
+Capture before changing anything:
+  sudo timeout 120 btmon -i hci0 -w capture.snoop
+  sudo btmon -r capture.snoop | grep -A3 "Disconnect Complete"
+  - Connection Timeout (0x08): radio contact lost for the full timeout
+    (range, body blocking, or the wearable reset).
+  - Connection Terminated By Local Host (0x16): the Pi closed the link; see
+    the main.py log for the reason.
+  - Connection Failed to be Established (0x3e): connect attempt failed,
+    common at the edge of range; it retries by itself.
+A wearable that reconnects with a tiny uptime in its first packet has reset.

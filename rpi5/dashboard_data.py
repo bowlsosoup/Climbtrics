@@ -12,7 +12,7 @@ from sensor_orientation import quaternion_to_euler
 
 from pose_layout import BODY_CONNECTIONS, BODY_JOINTS
 from replay_wireframe import load_frames, estimate_arm_velocity, active_check
-from wireframe_csv import EMG_LIMBS, IMU_LOG_DEVICES
+from wireframe_csv import EMG_LIMBS, IMU_LOG_DEVICES, recorded_imu_placements
 
 
 def number(value):
@@ -71,9 +71,12 @@ class Recording:
         self.raw_emg = {limb: [] for limb in EMG_LIMBS}
         self.rms = {limb: [] for limb in EMG_LIMBS}
         self.warnings = []
+        self.review_notice = ""
         self.scale_source = "Recorded color scales where available; otherwise relative to session peak RMS."
         with self.path.open(newline="", encoding="utf-8-sig") as file:
-            for row in csv.DictReader(file):
+            for index, row in enumerate(csv.DictReader(file)):
+                if index == 0:
+                    imu_devices = recorded_imu_placements(row)
                 elapsed = number(row.get("elapsed_s"))
                 stamp = number(row.get("frame_monotonic_s"))
                 if self.origin is None and stamp is not None:
@@ -84,7 +87,7 @@ class Recording:
                 emg = {limb: number(row.get(f"{limb}_emg_rms")) for limb in EMG_LIMBS}
                 scales = {limb: number(row.get(f"{limb}_emg_scale")) for limb in EMG_LIMBS}
                 phases = {}
-                for device, limb in IMU_LOG_DEVICES.items():
+                for device, limb in imu_devices.items():
                     prefix = f"imu{device}_"
                     packets = json.loads(row.get(prefix + "samples_json") or "[]")
                     if not packets and row.get(prefix + "host_aligned_time"):
@@ -210,7 +213,8 @@ class Recording:
                                    "rms": self.frame_rms.get(limb, []),
                                    "raw_emg": self.raw_emg.get(limb, [])}
                             for limb, series in self.accel.items()},
-                "warnings": self.warnings, "scale_source": self.scale_source}
+                "warnings": self.warnings, "scale_source": self.scale_source,
+                "review_notice": self.review_notice}
 
     def keep_tracking(self):
         """Filter review only; retain source times for video and sensor alignment."""
@@ -218,10 +222,11 @@ class Recording:
                 if not frame.calibrating and frame.label == "good"
                 and any(joint.position is not None for joint in frame.joints.values())]
         if not kept:
-            raise ValueError("No tracked frames after calibration in this recording")
+            self.review_notice = "No tracked frames after calibration. Showing the original recording."
+            return
         removed = len(self.frames) - len(kept)
         self.frames, self.extra = map(list, zip(*kept))
-        self.warnings.append(f"Skipped {removed} calibration/untracked frames. Times refer to the original recording; playback skips gaps.")
+        self.warnings.append(f"Skipped {removed} calibration/untracked frames in the wireframe. Wireframe times refer to the original recording.")
 
     def chunk(self, start, count):
         result = []

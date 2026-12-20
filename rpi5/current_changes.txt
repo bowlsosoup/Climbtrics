@@ -1,4 +1,3 @@
-- exponential display only smoothing of wrist
 - use imu correction only when occluded
 - retry doesn't start from beginning each time
 - validator and fusion shared arms own calibration should be within range of each other

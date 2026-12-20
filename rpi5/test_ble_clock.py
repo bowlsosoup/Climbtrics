@@ -184,6 +184,50 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
             await bluetooth.receive_device(name, Mock(), asyncio.Queue())
             client.start_notify.assert_awaited_once()
 
+    async def test_clmb_firmware_streams_over_notifications_by_default(self):
+        # Indications cap throughput and self-disconnect with many wearables.
+        client = Mock()
+        client.services.get_characteristic.side_effect = lambda uuid: (
+            object() if uuid in (bluetooth.CLOCK_UUID, bluetooth.LIVE_UUID,
+                                 bluetooth.SEMG_UUID) else None
+        )
+        connection = AsyncMock()
+        connection.__aenter__.return_value = client
+        for prefer_confirmed, expected in ((False, bluetooth.SEMG_UUID),
+                                           (True, bluetooth.LIVE_UUID)):
+            with (patch.object(bluetooth, "BleakClient", return_value=connection) as connect,
+                  patch.object(bluetooth, "PREFER_CONFIRMED_STREAM", prefer_confirmed),
+                  patch.object(bluetooth, "measure_clock", AsyncMock(return_value=None))):
+                async def subscribe(uuid, callback):
+                    connect.call_args.kwargs["disconnected_callback"](client)
+
+                client.start_notify = AsyncMock(side_effect=subscribe)
+                await asyncio.wait_for(
+                    bluetooth.receive_device("climbtrics-imu-1", Mock(), asyncio.Queue()), 1)
+                self.assertEqual(client.start_notify.await_args.args[0], expected)
+
+    async def test_silent_link_does_not_trigger_clock_resync(self):
+        # A fading link delivers nothing; pausing notifications would issue GATT
+        # writes the wearable cannot answer and tear the link down.
+        client = Mock()
+        client.services.get_characteristic.side_effect = lambda uuid: (
+            object() if uuid in (bluetooth.CLOCK_UUID, bluetooth.SEMG_UUID) else None)
+        client.start_notify = AsyncMock()
+        client.stop_notify = AsyncMock()
+        connection = AsyncMock()
+        connection.__aenter__.return_value = client
+        with (patch.object(bluetooth, "BleakClient", return_value=connection) as connect,
+              patch.object(bluetooth, "CLOCK_RESYNC_CHECK_S", .03),
+              patch.object(bluetooth, "CLOCK_RESYNC_DELAY_S", .02),
+              patch.object(bluetooth, "latest_imu_age", return_value=5.0),
+              patch.object(bluetooth, "measure_clock", AsyncMock(return_value=None))):
+            task = asyncio.create_task(
+                bluetooth.receive_device("climbtrics-imu-1", Mock(), asyncio.Queue()))
+            await asyncio.sleep(.2)
+            connect.call_args.kwargs["disconnected_callback"](client)
+            await asyncio.wait_for(task, 1)
+        client.stop_notify.assert_not_awaited()
+
     async def test_periodic_refresh_does_not_pause_notifications(self):
         name = "climbtrics-imu-1"
         probe = bluetooth.ClockObservation(80., 87., .002, 167., 6, .004, "extended")
@@ -216,6 +260,58 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
             client.start_notify.assert_awaited_once()
             client.stop_notify.assert_not_awaited()
 
+    async def test_relay_routes_children_and_handles_child_reconnect(self):
+        name = sensors.DEVICE_BY_LIMB["waist"]
+        left = sensors.DEVICE_BY_LIMB["left_calf"]
+        right = sensors.DEVICE_BY_LIMB["right_calf"]
+        probe = bluetooth.ClockObservation(13., 87., .002, 100., 6, .004, "legacy")
+        client = Mock()
+        client.services.get_characteristic.side_effect = lambda uuid: (
+            object() if uuid in (bluetooth.RELAY_UUID, bluetooth.CLOCK_UUID) else None
+        )
+        ready = asyncio.Event()
+        queue = asyncio.Queue()
+        connection = AsyncMock()
+        connection.__aenter__.return_value = client
+
+        def frame(source, epoch, timestamp):
+            version, kind = (3, source << 4 | 2) if source else (1, 2)
+            prefix = bluetooth.RELAY_EPOCH.pack(epoch) if source else b""
+            payload = (prefix + bluetooth.BATCH_HEADER.pack(timestamp, 0, 1, 100)
+                       + bluetooth.SAMPLE_FORMATS[2].pack(1, 0, 0, 0, 0, 0, 0))
+            return bluetooth.FRAME_HEADER.pack(b"CLMB", version, kind, len(payload)) + payload
+
+        async def subscribe(uuid, callback):
+            self.assertEqual(uuid, bluetooth.RELAY_UUID)
+            data = frame(0, 0, 13_000_000) + frame(3, 1, 13_010_000) + frame(4, 9, 13_020_000)
+            for start in range(0, len(data), 20):
+                callback(None, data[start:start + 20])
+            ready.set()
+
+        client.start_notify = AsyncMock(side_effect=subscribe)
+        with (patch.object(bluetooth, "BleakClient", return_value=connection) as connect,
+              patch.object(bluetooth, "measure_clock", AsyncMock(return_value=probe)),
+              patch.object(bluetooth, "set_connected", side_effect=[1, 2, 3, 4, None, None, None]) as install):
+            task = asyncio.create_task(bluetooth.receive_device(name, Mock(), queue))
+            try:
+                await asyncio.wait_for(ready.wait(), 1)
+                callback = client.start_notify.await_args.args[1]
+                callback(None, frame(3, 2, 13_030_000))
+                callback(None, frame(4, 9, 13_040_000))
+                expected = [(name, 1), (left, 2), (right, 3), (left, 4), (right, 3)]
+                for index, (source, session) in enumerate(expected):
+                    item = queue.get_nowait()
+                    self.assertEqual((item[0], item[4]), (source, session))
+                    self.assertEqual(item[1].timestamp_us, 13_000_000 + index * 10_000)
+                self.assertTrue(queue.empty())
+                self.assertEqual([call.kwargs["clock_observation"] for call in install.call_args_list],
+                                 [probe] * 4)
+            finally:
+                connect.call_args.kwargs["disconnected_callback"](client)
+                await asyncio.wait_for(task, 1)
+            self.assertEqual({call.args for call in install.call_args_list[-3:]},
+                             {(name, False), (left, False), (right, False)})
+
     async def test_receiver_recovers_after_worker_stall(self):
         queue = asyncio.Queue()
         for receipt in (5., 5.1, 5.84, 5.9, 6.):
@@ -232,7 +328,8 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(worker, return_exceptions=True)
 
     async def test_missing_wearable_scans_back_off_while_another_streams(self):
-        arm, calf = "climbtrics-imu-1", "climbtrics-imu-3"
+        arm = sensors.DEVICE_BY_LIMB["left_forearm"]
+        relay = sensors.DEVICE_BY_LIMB["waist"]
         stop = asyncio.Event()
         scans, connections = [], []
         now = 0.
@@ -243,27 +340,79 @@ class StreamResyncTest(unittest.IsolatedAsyncioTestCase):
             now += seconds
             await real_sleep(0)
 
-        async def discover(**kwargs):
+        async def find_device(matches_pending, *, timeout, bluez):
             scans.append(now)
-            names = (arm, calf) if len(scans) == 3 else (arm,)
-            return {n: (Mock(address=n), Mock(local_name=n)) for n in names}
+            names = (arm, relay) if len(scans) == 3 else (arm,)
+            for name in names:
+                device = Mock(address=name)
+                if matches_pending(device, Mock(local_name=name)):
+                    return device
+            await sleep(timeout)
+            return None
 
-        async def receive(name, device, queue, ready):
+        async def receive(name, device, queue, ready, activity=None):
             connections.append(name)
             ready.set()
-            if name == calf:
+            if name == relay:
                 stop.set()
             await asyncio.Event().wait()
 
         with (patch.object(bluetooth, "time") as clock,
               patch.object(bluetooth.asyncio, "sleep", sleep),
-              patch.object(bluetooth.BleakScanner, "discover", discover),
+              patch.object(bluetooth.BleakScanner, "find_device_by_filter", find_device),
               patch.object(bluetooth, "receive_device", receive)):
             clock.monotonic.side_effect = lambda: now
-            await asyncio.wait_for(bluetooth.run_ble(stop, dict.fromkeys((arm, calf))), 2)
-        self.assertEqual(connections, [arm, calf])
+            await asyncio.wait_for(bluetooth.run_ble(stop), 2)
+        self.assertEqual(connections, [arm, relay])
         self.assertEqual(len(scans), 3)
-        self.assertGreaterEqual(scans[2] - scans[1], bluetooth.MISSING_DEVICE_RESCAN_S)
+        self.assertLess(scans[1] - scans[0], bluetooth.SCAN_TIMEOUT_S)
+        self.assertGreaterEqual(scans[2] - scans[1],
+                                bluetooth.SCAN_TIMEOUT_S + bluetooth.MISSING_DEVICE_RESCAN_S)
+
+    async def test_stuck_session_is_restarted_and_found_by_address(self):
+        # The link dies while a BlueZ call never returns: the session goes
+        # silent without ending. On the rescan the name (scan response) is
+        # missed at range, so the wearable must be matched by address.
+        arm = "climbtrics-imu-1"
+        stop = asyncio.Event()
+        connections, cancelled = [], []
+        now = 0.
+        real_sleep = asyncio.sleep
+
+        async def sleep(seconds):
+            nonlocal now
+            now += seconds
+            await real_sleep(0)
+
+        async def find_device(matches_pending, *, timeout, bluez):
+            device = Mock(address="AA:BB")
+            local_name = arm if not connections else None
+            device.name = None
+            if matches_pending(device, Mock(local_name=local_name)):
+                return device
+            await sleep(timeout)
+            return None
+
+        async def receive(name, device, queue, ready, activity=None):
+            connections.append(name)
+            activity[name] = now
+            ready.set()
+            if len(connections) == 2:
+                stop.set()
+            try:
+                await asyncio.Event().wait()  # stuck: no data, never returns
+            except asyncio.CancelledError:
+                cancelled.append(now)
+                raise
+
+        with (patch.object(bluetooth, "time") as clock,
+              patch.object(bluetooth.asyncio, "sleep", sleep),
+              patch.object(bluetooth.BleakScanner, "find_device_by_filter", find_device),
+              patch.object(bluetooth, "receive_device", receive)):
+            clock.monotonic.side_effect = lambda: now
+            await asyncio.wait_for(bluetooth.run_ble(stop, {arm: None}), 2)
+        self.assertEqual(connections, [arm, arm])
+        self.assertGreater(cancelled[0], bluetooth.SESSION_SILENT_S)
 
 
 class ImuFrameTimingTest(unittest.TestCase):

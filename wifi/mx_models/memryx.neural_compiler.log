@@ -1,0 +1,104 @@
+[11/07/2026 06:07:48 PM][memryx.neural_compiler.nc][INFO] MemryX Neural Compiler log
+[11/07/2026 06:07:48 PM][memryx.neural_compiler.nc][INFO] Anonymous user ID: e111be78dae911f1bab19dd538813e64
+[11/07/2026 06:07:48 PM][memryx.neural_compiler.nc][INFO] Compiler Version: 2.2.5
+[11/07/2026 06:07:48 PM][memryx.neural_compiler.nc][INFO] System info: Linux, 6.18.50+rpt-rpi-2712, aarch64, Python 3.12.16 (main, Oct 26 2026, 14:06:44) [Clang 23.1.3 ]
+[11/07/2026 06:07:49 PM][memryx.neural_compiler.graph.framework.model_cropper_base][INFO] Autocrop result: {'inputs': ['model_1/model/zero_padding2d/Pad'], 'outputs': ['model_1/model/regressor_person_8_NO_PRUNING/BiasAdd;model_1/model/regressor_person_16_NO_PRUNING/Conv2D;model_1/model/regressor_person_8_NO_PRUNING/Conv2D;model_1/model/regressor_person_8_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'model_1/model/classifier_person_8_NO_PRUNING/BiasAdd;model_1/model/classifier_person_16_NO_PRUNING/Conv2D;model_1/model/classifier_person_8_NO_PRUNING/Conv2D;model_1/model/classifier_person_8_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'model_1/model/regressor_person_16_NO_PRUNING/BiasAdd;model_1/model/regressor_person_16_NO_PRUNING/Conv2D;model_1/model/regressor_person_16_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'model_1/model/classifier_person_16_NO_PRUNING/BiasAdd;model_1/model/classifier_person_16_NO_PRUNING/Conv2D;model_1/model/classifier_person_16_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'model_1/model/regressor_person_32_NO_PRUNING/BiasAdd;model_1/model/regressor_person_32_NO_PRUNING/Conv2D1', 'model_1/model/classifier_person_32_NO_PRUNING/BiasAdd;model_1/model/classifier_person_32_NO_PRUNING/Conv2D;model_1/model/classifier_person_32_NO_PRUNING/BiasAdd/ReadVariableOp/resource1']}
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.framework.model_cropper_base][INFO] Cropped model
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.nc][INFO] Model 0 framework: tflite
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.nc][INFO] Model 0 parameter count: 922357
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.nc][INFO] Model 0 input shapes: [array([  1, 224, 224,   3], dtype=int32)]
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.activations
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.bool
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.conv
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.math
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.merge
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.normalize
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.pooling
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.reshape
+[11/07/2026 06:07:55 PM][memryx.neural_compiler.graph.extensions][INFO] importing memryx.neural_compiler.graph.framework.tflite.ops.resize
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:56 PM][memryx.neural_compiler.graph.engine.graph][WARNING] Excessive inbound edges found durning flattening.
+[11/07/2026 06:07:58 PM][memryx.neural_compiler.nc][INFO] Model 0 operator count: 148
+[11/07/2026 06:07:58 PM][memryx.neural_compiler.nc][INFO] Model 0 operators: {'Input': 1, 'Output': 6, 'Conv2D': 45, 'DepthwiseConv2D': 28, 'DepthToSpace': 3, 'Resize2D': 2, 'ZeroPadding2D': 8, 'ReLU': 40, 'Add': 15}
+[11/07/2026 06:07:58 PM][memryx.neural_compiler.mapper.map][INFO] Creating 0 extra process(es) for mapping 1 sweep(s) with effort normal...
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] Sweep index 0 produced best mapping with estimated fps = 1024.7
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 0 input  port 0: {'model_index': 0, 'layer_name': 'input_1', 'shape': [224, 224, 1, 3]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 3 output port 0: {'model_index': 0, 'layer_name': 'model_1/model/classifier_person_8_NO_PRUNING/BiasAdd;model_1/model/classifier_person_16_NO_PRUNING/Conv2D;model_1/model/classifier_person_8_NO_PRUNING/Conv2D;model_1/model/classifier_person_8_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'shape': [28, 28, 1, 2]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 3 output port 1: {'model_index': 0, 'layer_name': 'model_1/model/regressor_person_8_NO_PRUNING/BiasAdd;model_1/model/regressor_person_16_NO_PRUNING/Conv2D;model_1/model/regressor_person_8_NO_PRUNING/Conv2D;model_1/model/regressor_person_8_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'shape': [28, 28, 1, 24]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 3 output port 2: {'model_index': 0, 'layer_name': 'model_1/model/classifier_person_16_NO_PRUNING/BiasAdd;model_1/model/classifier_person_16_NO_PRUNING/Conv2D;model_1/model/classifier_person_16_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'shape': [14, 14, 1, 2]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 3 output port 3: {'model_index': 0, 'layer_name': 'model_1/model/regressor_person_16_NO_PRUNING/BiasAdd;model_1/model/regressor_person_16_NO_PRUNING/Conv2D;model_1/model/regressor_person_16_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'shape': [14, 14, 1, 24]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 3 output port 4: {'model_index': 0, 'layer_name': 'model_1/model/classifier_person_32_NO_PRUNING/BiasAdd;model_1/model/classifier_person_32_NO_PRUNING/Conv2D;model_1/model/classifier_person_32_NO_PRUNING/BiasAdd/ReadVariableOp/resource1', 'shape': [7, 7, 1, 6]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.mapper.map][INFO] MPU 3 output port 5: {'model_index': 0, 'layer_name': 'model_1/model/regressor_person_32_NO_PRUNING/BiasAdd;model_1/model/regressor_person_32_NO_PRUNING/Conv2D1', 'shape': [7, 7, 1, 72]}
+[11/07/2026 06:09:26 PM][memryx.neural_compiler.nc][INFO] Mapped to 4 chips of gen 3.1
+[11/07/2026 06:09:38 PM][urllib3.connectionpool][DEBUG] Starting new HTTP connection (1): ann.mws.memryx.com:42069
+[11/07/2026 06:09:38 PM][memryx.neural_compiler.nc][ERROR] HTTPConnectionPool(host='ann.mws.memryx.com', port=42069): Max retries exceeded with url: /upload (Caused by NewConnectionError("HTTPConnection(host='ann.mws.memryx.com', port=42069): Failed to establish a new connection: [Errno 111] Connection refused"))

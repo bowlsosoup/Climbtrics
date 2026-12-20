@@ -2,13 +2,14 @@
 
 import csv
 from dataclasses import replace
+from itertools import chain
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
 from arm_acceleration import ArmAcceleration
 from pose_layout import BODY_JOINTS
-from wireframe_csv import WireframeCSV, IMU_LOG_DEVICES, EMG_LIMBS
+from wireframe_csv import WireframeCSV, EMG_LIMBS, recorded_imu_placements
 from wireframe_validation import HISTORY_WINDOW_S, WireframeValidator
 
 
@@ -24,13 +25,13 @@ def recorded_landmarks(row, width, height):
     return points
 
 
-def recorded_imu(row):
+def recorded_imu(row, imu_devices):
     return {
         limb: [
             {**packet, "clock_ready": True, "accel": packet["accel_m_s2"]}
             for packet in json.loads(row.get(f"imu{device}_samples_json") or "[]")
         ]
-        for device, limb in IMU_LOG_DEVICES.items()
+        for device, limb in imu_devices.items()
     }
 
 
@@ -50,15 +51,20 @@ def reprocess_recording(source, destination, width, height):
     try:
         with Path(source).open(newline="", encoding="utf-8-sig") as file:
             reader = csv.DictReader(file)
-            required = {"frame_number", "frame_monotonic_s", "pose_monotonic_s",
-                        "imu1_samples_json", "imu2_samples_json"}
+            first_row = next(reader, None)
+            if first_row is None:
+                raise ValueError("The recording has no frames to reprocess.")
+            imu_devices = recorded_imu_placements(first_row)
+            required = {"frame_number", "frame_monotonic_s", "pose_monotonic_s"}
+            required.update(f"imu{device}_samples_json" for device, limb in imu_devices.items()
+                            if limb in ("left_forearm", "right_forearm"))
             if not required.issubset(reader.fieldnames or ()):
                 raise ValueError("Reprocessing requires raw landmarks, camera timestamps, and synchronized IMU logs.")
             output = WireframeCSV(
-                output_path=destination, average_window_s=HISTORY_WINDOW_S,
+                output_path=destination, average_window_s=HISTORY_WINDOW_S, imu_devices=imu_devices,
             )
             previous_stage = ""
-            for row in reader:
+            for row in chain((first_row,), reader):
                 number = int(row["frame_number"])
                 stamp = float(row["frame_monotonic_s"])
                 pose_time = float(row["pose_monotonic_s"] or stamp)
@@ -67,7 +73,7 @@ def reprocess_recording(source, destination, width, height):
                     arm_imu = ArmAcceleration()
                     validator.restart_calibration(arm_imu)
                 previous_stage = stage
-                samples = recorded_imu(row)
+                samples = recorded_imu(row, imu_devices)
                 landmarks = recorded_landmarks(row, width, height)
                 validator.update(landmarks, pose_time, stamp, width, height, imu_samples=samples,
                                  emg_rms={limb: float(row[f"{limb}_emg_rms"]) for limb in EMG_LIMBS
